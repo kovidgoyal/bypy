@@ -5,7 +5,7 @@
 import os
 import re
 
-from bypy.constants import PREFIX, PYTHON, build_dir, is64bit
+from bypy.constants import PREFIX, PYTHON, build_dir, is64bit, is_arm64
 from bypy.utils import (ModifiedEnv, replace_in_file, rmtree, run,
                         windows_sdk_paths)
 
@@ -57,7 +57,7 @@ def main(args):
     p = windows_sdk_paths()
     with ModifiedEnv(MSSDK_INCLUDE=p['include'], MSSDK_LIB=p['lib']):
         run(PYTHON, 'setup.py', 'build',
-            '--plat-name=' + ('win-amd64' if is64bit else 'win32'))
+            '--plat-name=' + ('win-arm64' if is_arm64 else ('win-amd64' if is64bit else 'win32')))
         run(PYTHON, 'setup.py', '-q', 'install', '--root', build_dir())
     base = os.path.relpath(PREFIX, '/')
     q = os.listdir(build_dir())[0]

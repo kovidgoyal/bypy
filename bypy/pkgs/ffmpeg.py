@@ -4,7 +4,7 @@
 
 import os
 
-from bypy.constants import BIN, MAKEOPTS, build_dir, current_build_arch, ismacos, iswindows
+from bypy.constants import BIN, MAKEOPTS, build_dir, current_build_arch, is_arm64, ismacos, iswindows
 from bypy.utils import run, simple_build
 
 needs_lipo = True
@@ -14,7 +14,9 @@ common_options = '--disable-programs --disable-doc --disable-debug --enable-netw
 
 if iswindows:
     def main(args):
-        run('sh', '-c', f'PATH=/usr/bin:$PATH; ./configure --prefix=installed --toolchain=msvc --arch=x86_64 --enable-asm {common_options}')
+        arch = 'aarch64' if is_arm64 else 'x86_64'
+        asm = '--disable-asm' if is_arm64 else '--enable-asm'
+        run('sh', '-c', f'PATH=/usr/bin:$PATH; ./configure --prefix=installed --toolchain=msvc --arch={arch} {asm} {common_options}')
         run('sh', '-c', f'PATH=/usr/bin:$PATH; make {MAKEOPTS}')
         run('sh', '-c', 'PATH=/usr/bin:$PATH; make install')
         os.rename('installed', os.path.join(build_dir(), 'ffmpeg'))

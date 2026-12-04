@@ -7,7 +7,7 @@ import os
 import re
 import shutil
 
-from bypy.constants import CFLAGS, LDFLAGS, LIBDIR, PREFIX, PYTHON, UNIVERSAL_ARCHES, build_dir, is64bit, islinux, ismacos, iswindows
+from bypy.constants import CFLAGS, LDFLAGS, LIBDIR, PREFIX, PYTHON, UNIVERSAL_ARCHES, build_dir, is64bit, is_arm64, islinux, ismacos, iswindows
 from bypy.utils import ModifiedEnv, copy_headers, get_platform_toolset, get_windows_sdk, install_binaries, replace_in_file, run, simple_build, walk, run_shell
 run_shell
 
@@ -103,7 +103,9 @@ def unix_python(args):
 
 def windows_python(args):
     env = {}
-    if is64bit:
+    if is_arm64:
+        env['PROCESSOR_ARCHITECTURE'] = env['PROCESSOR_ARCHITEW6432'] = 'ARM64'
+    elif is64bit:
         env['PROCESSOR_ARCHITECTURE'] = env['PROCESSOR_ARCHITEW6432'] = 'AMD64'
 
     with open('PCbuild/msbuild.rsp', 'w') as f:
@@ -120,7 +122,8 @@ def windows_python(args):
         # Download the prebuilt external binary deps
         run('PCbuild\\get_externals.bat', '--no-tkinter', env=env)
         # use external OpenSSL
-        openssl_dir = os.path.abspath(glob.glob('externals/openssl-bin-*/' + ('amd64' if is64bit else 'win32'))[0])
+        openssl_arch = 'arm64' if is_arm64 else ('amd64' if is64bit else 'win32')
+        openssl_dir = os.path.abspath(glob.glob('externals/openssl-bin-*/' + openssl_arch)[0])
         print(openssl_dir)
         shutil.rmtree(openssl_dir)
         os.makedirs(os.path.join(openssl_dir, 'include'))
@@ -138,13 +141,15 @@ def windows_python(args):
             f'<_DLLSuffix>{suffix}</_DLLSuffix>\n<OpenSSLDLLSuffix'
         )
 
-        run(
+        py_plat = 'ARM64' if is_arm64 else ('x64' if is64bit else 'Win32')
+        build_cmd = [
             'PCbuild\\build.bat', '--no-tkinter', '-c',
-            'Release', '-m', '-p', ('x64' if is64bit else 'Win32'), '-v',
+            'Release', '-m', '-p', py_plat, '-v',
             '-t', 'Build',
-            '--pgo',
-            env=env
-        )
+        ]
+        if not is_arm64 or os.environ.get('PROCESSOR_ARCHITECTURE', '').upper() == 'ARM64':
+            build_cmd.append('--pgo')
+        run(*build_cmd, env=env)
         # Run the tests
         # run('PCbuild\\amd64\\python.exe', 'Lib/test/regrtest.py', '-u',
         #     'network,cpu,subprocess,urlfetch')
@@ -155,7 +160,7 @@ def windows_python(args):
             re.compile(br'try:.*?import\s+winreg.*?None', re.DOTALL),
             r'_winreg = _mimetypes_read_windows_registry = None')
 
-        bindir = 'PCbuild\\amd64' if is64bit else 'PCbuild\\win32'
+        bindir = 'PCbuild\\arm64' if is_arm64 else ('PCbuild\\amd64' if is64bit else 'PCbuild\\win32')
         install_binaries(bindir + os.sep + '*.exe', 'private\\python')
         install_binaries(bindir + os.sep + 'python*.dll', 'private\\python')
         install_binaries(bindir + os.sep + '*.pyd', 'private\\python\\DLLs')

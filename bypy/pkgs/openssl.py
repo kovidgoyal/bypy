@@ -7,7 +7,7 @@ import os
 import shutil
 
 from bypy.constants import (CFLAGS, LDFLAGS, MAKEOPTS, NMAKE, PERL, build_dir,
-                            is64bit, ismacos, iswindows, current_build_arch)
+                            is64bit, is_arm64, ismacos, iswindows, current_build_arch)
 from bypy.utils import run
 
 
@@ -24,7 +24,9 @@ def main(args):
         run('make install_sw')
     elif iswindows:
         conf = f'{PERL} Configure VC-WIN32 enable-static-engine'.split()
-        if is64bit:
+        if is_arm64:
+            conf[2] = 'VC-WIN64-ARM'
+        elif is64bit:
             conf[2] = 'VC-WIN64A'
         else:
             conf.append('no-asm')
