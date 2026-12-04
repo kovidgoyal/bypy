@@ -22,12 +22,12 @@ def main(args):
         conf += ' -webengine-icu'
 
     if iswindows:
-        replace_in_file('cmake/QtToolchainHelpers.cmake', 'set(x64List x86_64 AMD64', 'set(x64List x86_64 AMD64 amd64', missing_ok=True) # ))
+        replace_in_file('cmake/QtToolchainHelpers.cmake', 'set(x64List x86_64 AMD64', 'set(x64List x86_64 AMD64 amd64') # ))
         # for some reason the MSVC version checks fail
         replace_in_file(
             'configure.cmake',
             re.compile(r'qt_webengine_configure_check\("(visual-studio|msvc-2019|msvc-2022)".+?\)', re.DOTALL),
-            '', missing_ok=True)
+            '')
 
 
     qt_build(conf, for_webengine=True)
