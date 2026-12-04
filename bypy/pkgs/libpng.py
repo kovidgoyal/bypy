@@ -4,7 +4,7 @@
 
 import os
 
-from bypy.constants import NASM, PREFIX, current_build_arch, iswindows
+from bypy.constants import NASM, PREFIX, current_build_arch, is_arm64, iswindows
 from bypy.utils import simple_build, windows_cmake_build
 
 needs_lipo = True
@@ -12,12 +12,17 @@ needs_lipo = True
 
 def main(args):
     if iswindows:
-        windows_cmake_build(
+        kw = dict(
             PNG_SHARED='1', ZLIB_INCLUDE_DIR=os.path.join(PREFIX, 'include'),
-            ZLIB_LIBRARY=os.path.join(PREFIX, 'lib', 'zdll.lib'), extra_env_for_cmake=dict(ASM=NASM),
+            ZLIB_LIBRARY=os.path.join(PREFIX, 'lib', 'zdll.lib'),
             binaries='libpng*.dll', libraries='libpng*.lib',
             headers='pnglibconf.h ../png.h ../pngconf.h'
         )
+        if is_arm64:
+            kw['PNG_ARM_NEON'] = 'off'
+        else:
+            kw['extra_env_for_cmake'] = dict(ASM=NASM)
+        windows_cmake_build(**kw)
     else:
         configure_args = ['--disable-dependency-tracking', '--disable-static']
         if 'arm' in (current_build_arch() or ''):

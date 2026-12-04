@@ -2,8 +2,9 @@
 # vim:fileencoding=utf-8
 # License: GPLv3 Copyright: 2016, Kovid Goyal <kovid at kovidgoyal.net>
 
+import glob
 import os
-from bypy.constants import iswindows, ismacos
+from bypy.constants import CL, is_arm64, iswindows, ismacos
 from bypy.utils import walk, run, install_binaries, msbuild, current_build_arch, replace_in_file
 
 
@@ -12,15 +13,37 @@ needs_lipo = True
 
 def main(args):
     if iswindows:
-        sln = r'jxrencoderdecoder\JXRDecApp_vc14.vcxproj'
-        msbuild(sln)
+        if is_arm64:
+            inc_dirs = [
+                '.',
+                'common/include',
+                'image/sys',
+                'jxrgluelib',
+                'jxrtestlib',
+            ]
+            c_files = (
+                sorted(glob.glob('image/sys/*.c'))
+                + sorted(glob.glob('image/decode/*.c'))
+                + sorted(glob.glob('image/encode/*.c'))
+                + sorted(glob.glob('jxrgluelib/*.c'))
+                + sorted(glob.glob('jxrtestlib/*.c'))
+                + ['jxrencoderdecoder/JxrDecApp.c']
+            )
+            run(
+                CL, '/nologo', '/MD', '/O2', '/DWIN32', '/DDISABLE_PERF_MEASUREMENT',
+                *[f'/I{d}' for d in inc_dirs], *c_files, '/Fe:JXRDecApp-calibre.exe',
+            )
+            install_binaries('JXRDecApp-calibre.exe', 'bin')
+        else:
+            sln = r'jxrencoderdecoder\JXRDecApp_vc14.vcxproj'
+            msbuild(sln)
 
-        def fname_map(x):
-            return os.path.basename(x).rpartition('.')[0] + '-calibre.exe'
+            def fname_map(x):
+                return os.path.basename(x).rpartition('.')[0] + '-calibre.exe'
 
-        for f in walk():
-            if f.endswith('.exe'):
-                install_binaries(f, 'bin', fname_map=fname_map)
+            for f in walk():
+                if f.endswith('.exe'):
+                    install_binaries(f, 'bin', fname_map=fname_map)
     else:
         if ismacos:
             flags = ''

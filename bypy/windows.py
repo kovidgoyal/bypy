@@ -14,12 +14,14 @@ from .utils import setup_build_parser, single_instance
 from .vms import Rsync, get_vm_spec
 
 
-def get_conf():
-    ans = getattr(get_conf, 'ans', None)
-    if ans is None:
-        ans = get_conf.ans = parse_conf_file(
-                os.path.join(base_dir(), 'windows.conf'))
-    return ans
+def get_conf(arch='64'):
+    cache = getattr(get_conf, 'cache', {})
+    if arch not in cache:
+        arm_conf = os.path.join(base_dir(), 'windows-arm64.conf')
+        conf_path = arm_conf if (arch == 'arm64' and os.path.exists(arm_conf)) else os.path.join(base_dir(), 'windows.conf')
+        cache[arch] = parse_conf_file(conf_path)
+        get_conf.cache = cache
+    return cache[arch]
 
 
 def singleinstance():
@@ -28,13 +30,14 @@ def singleinstance():
 
 
 def setup_parser(p):
-    p.add_argument('--arch', default='64', choices=('64', '32'), help='The architecture to build for')
+    p.add_argument('--arch', default='64', choices=('64', '32', 'arm64'), help='The architecture to build for')
     setup_build_parser(p)
     p.set_defaults(func=main)
 
 
 def main(args):
-    vm = get_vm_spec('windows')
+    vm_key = 'windows-arm64' if (args.arch == 'arm64' and os.path.exists(os.path.join(base_dir(), 'windows-arm64.conf'))) else 'windows'
+    vm = get_vm_spec(vm_key)
     if args.action == 'shutdown':
         shutdown(vm)
         return
@@ -56,7 +59,7 @@ def main(args):
     os.makedirs(output_dir, exist_ok=True)
     os.makedirs(pkg_dir, exist_ok=True)
 
-    conf = get_conf()
+    conf = get_conf(args.arch)
     win_prefix, python = conf['root'], conf['python']
     perl, ruby = conf.get('perl', 'perl.exe'), conf.get('ruby', 'ruby.exe')
     mesa = conf.get('mesa', 'C:/mesa')

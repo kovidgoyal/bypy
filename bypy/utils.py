@@ -938,10 +938,10 @@ def windows_sdk_paths():
 
 def msbuild(proj, *args, configuration="Release", **env):
     global worker_env
-    from bypy.constants import vcvars_env
+    from bypy.constants import is_arm64, vcvars_env
     from bypy.vcvars import find_msbuild
 
-    PL = "x64" if is64bit else "Win32"
+    PL = "ARM64" if is_arm64 else ("x64" if is64bit else "Win32")
     sdk = get_windows_sdk()
     orig_worker_env = worker_env.copy()
     # MSBuild should not run in the vcvars environment as it

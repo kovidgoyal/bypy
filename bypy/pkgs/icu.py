@@ -8,7 +8,7 @@ import re
 import shutil
 
 from bypy.constants import (
-    LIBDIR, PREFIX, build_dir, cygwin_paths, is64bit, islinux, iswindows,
+    LIBDIR, PREFIX, build_dir, cygwin_paths, is64bit, is_arm64, islinux, iswindows,
     lipo_data
 )
 from bypy.utils import (
@@ -27,7 +27,7 @@ def solution_build():
     except Exception:
         # the build fails while building the data/tools, which we dont need
         pass
-    suffix = '64' if is64bit else ''
+    suffix = 'ARM64' if is_arm64 else ('64' if is64bit else '')
     dll_pat = f'bin{suffix}/icu*.dll'
     dlls = install_binaries(dll_pat, 'bin')
     if len(dlls) < 5:

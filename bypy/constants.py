@@ -42,12 +42,16 @@ UNIVERSAL_ARCHES: tuple[str, ...] = ()
 ROOT = os.environ.get("BYPY_ROOT", "/").replace("/", os.sep)
 if "BUILD_ARCH" in os.environ:
     is64bit = os.environ["BUILD_ARCH"] != "32"
+    is_arm64 = os.environ["BUILD_ARCH"].lower() in ("arm64", "aarch64")
 else:
     is64bit = sys.maxsize > (1 << 32)
+    is_arm64 = platform.machine().lower() in ("arm64", "aarch64")
 SW = os.path.join(ROOT, "sw")
 if iswindows:
-    is64bit = os.environ["BUILD_ARCH"] == "64"
-    SW += "64" if is64bit else "32"
+    build_arch = os.environ.get("BUILD_ARCH", "arm64" if is_arm64 else "64").lower()
+    is_arm64 = build_arch in ("arm64", "aarch64")
+    is64bit = build_arch != "32"
+    SW += "arm64" if is_arm64 else ("64" if is64bit else "32")
 OUTPUT_DIR = os.path.join(SW, "dist")
 WORKER_DIR = os.path.join(SW, "worker")
 PKG = os.path.join(SW, "pkg")
@@ -93,7 +97,7 @@ if iswindows:
     CFLAGS = CPPFLAGS = LIBDIR = LDFLAGS = ""
     from bypy.vcvars import query_vcvarsall
 
-    vcvars_env = query_vcvarsall(is64bit)
+    vcvars_env = query_vcvarsall(is64bit, arch="arm64" if is_arm64 else None)
     PERL = os.environ.get("PERL", "perl.exe")
     RUBY = os.environ.get("RUBY", "ruby.exe")
     NODEJS = os.environ.get("NODEJS", "node.exe")
@@ -120,7 +124,7 @@ if iswindows:
     # needed for python 2 tests
     worker_env["NUMBER_OF_PROCESSORS"] = "{}".format(os.cpu_count())
     # needed for CMake
-    worker_env["PROCESSOR_ARCHITECTURE"] = "amd64"
+    worker_env["PROCESSOR_ARCHITECTURE"] = "ARM64" if is_arm64 else "amd64"
     # needed to bypass distutils broken compiler finding code
     worker_env["DISTUTILS_USE_SDK"] = worker_env["MSSDK"] = "1"
 

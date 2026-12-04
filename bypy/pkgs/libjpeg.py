@@ -4,7 +4,7 @@
 
 import os
 
-from bypy.constants import NASM, PREFIX, is64bit, ismacos, iswindows
+from bypy.constants import NASM, PREFIX, is64bit, is_arm64, ismacos, iswindows
 from bypy.utils import cmake_build, replace_in_file, windows_cmake_build
 
 needs_lipo = True
@@ -19,7 +19,7 @@ def main(args):
         if ismacos:
             kw['CMAKE_ASM_NASM_COMPILER'] = NASM
         return cmake_build(**kw)
-    cpu = 'x86_64' if is64bit else 'i386'
+    cpu = 'arm64' if is_arm64 else ('x86_64' if is64bit else 'i386')
     replace_in_file(
         'CMakeLists.txt',
         'string(TOLOWER ${CMAKE_SYSTEM_PROCESSOR} CMAKE_SYSTEM_PROCESSOR_LC)',
