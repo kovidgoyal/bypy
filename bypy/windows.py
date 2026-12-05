@@ -14,14 +14,12 @@ from .utils import setup_build_parser, single_instance
 from .vms import Rsync, get_vm_spec
 
 
-def get_conf(arch='64'):
-    cache = getattr(get_conf, 'cache', {})
-    if arch not in cache:
-        arm_conf = os.path.join(base_dir(), 'windows-arm64.conf')
-        conf_path = arm_conf if (arch == 'arm64' and os.path.exists(arm_conf)) else os.path.join(base_dir(), 'windows.conf')
-        cache[arch] = parse_conf_file(conf_path)
-        get_conf.cache = cache
-    return cache[arch]
+def get_conf():
+    ans = getattr(get_conf, 'ans', None)
+    if ans is None:
+        ans = get_conf.ans = parse_conf_file(
+                os.path.join(base_dir(), 'windows.conf'))
+    return ans
 
 
 def singleinstance():
@@ -36,8 +34,8 @@ def setup_parser(p):
 
 
 def main(args):
-    vm_key = 'windows-arm64' if (args.arch == 'arm64' and os.path.exists(os.path.join(base_dir(), 'windows-arm64.conf'))) else 'windows'
-    vm = get_vm_spec(vm_key)
+    # Use windows_<arch> from virtual-machines.conf, falling back to windows
+    vm = get_vm_spec('windows', args.arch, default=get_vm_spec('windows'))
     if args.action == 'shutdown':
         shutdown(vm)
         return
@@ -59,7 +57,7 @@ def main(args):
     os.makedirs(output_dir, exist_ok=True)
     os.makedirs(pkg_dir, exist_ok=True)
 
-    conf = get_conf(args.arch)
+    conf = get_conf()
     win_prefix, python = conf['root'], conf['python']
     perl, ruby = conf.get('perl', 'perl.exe'), conf.get('ruby', 'ruby.exe')
     mesa = conf.get('mesa', 'C:/mesa')
