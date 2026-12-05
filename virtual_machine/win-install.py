@@ -41,11 +41,13 @@ def download(url, dest):
     if not paths.get("x509"):  # default store is empty -> try certifi
         try:
             import certifi
+
             ctx = ssl.create_default_context(cafile=certifi.where())
         except ImportError:
             pass
     with urllib.request.urlopen(url, context=ctx) as resp, open(dest, "wb") as fh:
         shutil.copyfileobj(resp, fh)
+
 
 # --- Host / architecture detection -------------------------------------------
 
@@ -57,16 +59,13 @@ if SYSTEM == "Darwin" and MACHINE in ("arm64", "aarch64"):
 elif SYSTEM == "Linux" and MACHINE in ("x86_64", "amd64"):
     ARCH = "amd64"
 else:
-    sys.exit(
-        f"Unsupported host: {SYSTEM}/{MACHINE}. "
-        "This script supports macOS/arm64 and Linux/x86_64."
-    )
+    sys.exit(f"Unsupported host: {SYSTEM}/{MACHINE}. This script supports macOS/arm64 and Linux/x86_64.")
 
 # Per-architecture settings.
 if ARCH == "arm64":
     QEMU_BIN = "qemu-system-aarch64"
-    PROC_ARCH = "arm64"          # unattend component processorArchitecture
-    DRIVER_ARCH = "ARM64"        # folder name inside the virtio-win ISO
+    PROC_ARCH = "arm64"  # unattend component processorArchitecture
+    DRIVER_ARCH = "ARM64"  # folder name inside the virtio-win ISO
     ACCEL = "hvf"
     # Windows 11 ARM64 install ISOs in /tmp.
     ISO_PATTERNS = ["Windows11*arm64*.iso", "Win11*arm64*.iso", "*arm64*.iso"]
@@ -83,13 +82,12 @@ else:  # amd64
 
 # --- Firmware discovery ------------------------------------------------------
 
+
 def find_firmware():
     """Return (code_fd, vars_template_fd) UEFI firmware paths for this host."""
     if ARCH == "arm64":
         try:
-            prefix = subprocess.check_output(
-                ["brew", "--prefix", "qemu"], text=True
-            ).strip()
+            prefix = subprocess.check_output(["brew", "--prefix", "qemu"], text=True).strip()
         except (subprocess.CalledProcessError, FileNotFoundError):
             sys.exit("Could not run `brew --prefix qemu`; is QEMU installed via Homebrew?")
         share = Path(prefix) / "share" / "qemu"
@@ -110,13 +108,11 @@ def find_firmware():
     for code, vars_tmpl in candidates:
         if os.path.isfile(code) and os.path.isfile(vars_tmpl):
             return code, vars_tmpl
-    sys.exit(
-        "OVMF UEFI firmware not found. Install it (e.g. `apt install ovmf` or "
-        "`dnf install edk2-ovmf`) or point the script at the files."
-    )
+    sys.exit("OVMF UEFI firmware not found. Install it (e.g. `apt install ovmf` or `dnf install edk2-ovmf`) or point the script at the files.")
 
 
 # --- Install ISO discovery ---------------------------------------------------
+
 
 def find_install_iso(explicit, search_dir):
     if explicit:
@@ -129,10 +125,7 @@ def find_install_iso(explicit, search_dir):
         matches.extend(glob.glob(os.path.join(search_dir, pat.lower())))
     matches = sorted(set(matches), key=os.path.getmtime, reverse=True)
     if not matches:
-        sys.exit(
-            f"No Windows {ARCH} install ISO found in {search_dir} "
-            f"(patterns: {', '.join(ISO_PATTERNS)}). Use --iso to specify one."
-        )
+        sys.exit(f"No Windows {ARCH} install ISO found in {search_dir} (patterns: {', '.join(ISO_PATTERNS)}). Use --iso to specify one.")
     if len(matches) > 1:
         print("Multiple ISOs matched; using the newest:")
         for m in matches:
@@ -142,19 +135,40 @@ def find_install_iso(explicit, search_dir):
 
 # --- Unattend ISO builder ----------------------------------------------------
 
+
 def build_iso(src_dir, out_iso, label="UNATTEND"):
     if os.path.exists(out_iso):
         os.remove(out_iso)
     if shutil.which("hdiutil"):  # macOS
-        subprocess.check_call([
-            "hdiutil", "makehybrid", "-quiet", "-iso", "-joliet",
-            "-default-volume-name", label, "-o", out_iso, src_dir,
-        ])
+        subprocess.check_call(
+            [
+                "hdiutil",
+                "makehybrid",
+                "-quiet",
+                "-iso",
+                "-joliet",
+                "-default-volume-name",
+                label,
+                "-o",
+                out_iso,
+                src_dir,
+            ]
+        )
         return
     if shutil.which("xorriso"):
-        subprocess.check_call([
-            "xorriso", "-as", "mkisofs", "-J", "-V", label, "-o", out_iso, src_dir,
-        ])
+        subprocess.check_call(
+            [
+                "xorriso",
+                "-as",
+                "mkisofs",
+                "-J",
+                "-V",
+                label,
+                "-o",
+                out_iso,
+                src_dir,
+            ]
+        )
         return
     for tool in ("genisoimage", "mkisofs"):
         if shutil.which(tool):
@@ -164,6 +178,7 @@ def build_iso(src_dir, out_iso, label="UNATTEND"):
 
 
 # --- Answer file (autounattend.xml) ------------------------------------------
+
 
 def autounattend_xml(cfg):
     """Build the autounattend.xml text from cfg dict."""
@@ -181,12 +196,12 @@ def autounattend_xml(cfg):
   <settings pass="windowsPE">
     <component name="Microsoft-Windows-International-Core-WinPE" {attrs}>
       <SetupUILanguage>
-        <UILanguage>{cfg['ui_lang']}</UILanguage>
+        <UILanguage>{cfg["ui_lang"]}</UILanguage>
       </SetupUILanguage>
-      <InputLocale>{cfg['input_locale']}</InputLocale>
-      <SystemLocale>{cfg['ui_lang']}</SystemLocale>
-      <UILanguage>{cfg['ui_lang']}</UILanguage>
-      <UserLocale>{cfg['user_locale']}</UserLocale>
+      <InputLocale>{cfg["input_locale"]}</InputLocale>
+      <SystemLocale>{cfg["ui_lang"]}</SystemLocale>
+      <UILanguage>{cfg["ui_lang"]}</UILanguage>
+      <UserLocale>{cfg["user_locale"]}</UserLocale>
     </component>
     <component name="Microsoft-Windows-Setup" {attrs}>
       <RunSynchronous>
@@ -207,17 +222,17 @@ def autounattend_xml(cfg):
             <CreatePartition wcm:action="add">
               <Order>1</Order>
               <Type>EFI</Type>
-              <Size>{cfg['efi_mb']}</Size>
+              <Size>{cfg["efi_mb"]}</Size>
             </CreatePartition>
             <CreatePartition wcm:action="add">
               <Order>2</Order>
               <Type>MSR</Type>
-              <Size>{cfg['msr_mb']}</Size>
+              <Size>{cfg["msr_mb"]}</Size>
             </CreatePartition>
             <CreatePartition wcm:action="add">
               <Order>3</Order>
               <Type>Primary</Type>
-              <Size>{cfg['windows_mb']}</Size>
+              <Size>{cfg["windows_mb"]}</Size>
             </CreatePartition>
             <CreatePartition wcm:action="add">
               <Order>4</Order>
@@ -258,7 +273,7 @@ def autounattend_xml(cfg):
           <InstallFrom>
             <MetaData wcm:action="add">
               <Key>/IMAGE/INDEX</Key>
-              <Value>{cfg['image_index']}</Value>
+              <Value>{cfg["image_index"]}</Value>
             </MetaData>
           </InstallFrom>
           <InstallTo>
@@ -269,7 +284,7 @@ def autounattend_xml(cfg):
       </ImageInstall>
       <UserData>
         <ProductKey>
-          <Key>{cfg['product_key']}</Key>
+          <Key>{cfg["product_key"]}</Key>
           <WillShowUI>OnError</WillShowUI>
         </ProductKey>
         <AcceptEula>true</AcceptEula>
@@ -279,8 +294,8 @@ def autounattend_xml(cfg):
   </settings>
   <settings pass="specialize">
     <component name="Microsoft-Windows-Shell-Setup" {attrs}>
-      <ComputerName>{cfg['computer_name']}</ComputerName>
-      <TimeZone>{cfg['time_zone']}</TimeZone>
+      <ComputerName>{cfg["computer_name"]}</ComputerName>
+      <TimeZone>{cfg["time_zone"]}</TimeZone>
     </component>
     <component name="Microsoft-Windows-Deployment" {attrs}>
       <RunSynchronous>
@@ -299,10 +314,10 @@ def autounattend_xml(cfg):
   </settings>
   <settings pass="oobeSystem">
     <component name="Microsoft-Windows-International-Core" {attrs}>
-      <InputLocale>{cfg['input_locale']}</InputLocale>
-      <SystemLocale>{cfg['ui_lang']}</SystemLocale>
-      <UILanguage>{cfg['ui_lang']}</UILanguage>
-      <UserLocale>{cfg['user_locale']}</UserLocale>
+      <InputLocale>{cfg["input_locale"]}</InputLocale>
+      <SystemLocale>{cfg["ui_lang"]}</SystemLocale>
+      <UILanguage>{cfg["ui_lang"]}</UILanguage>
+      <UserLocale>{cfg["user_locale"]}</UserLocale>
     </component>
     <component name="Microsoft-Windows-Shell-Setup" {attrs}>
       <AutoLogon>
@@ -338,7 +353,7 @@ def autounattend_xml(cfg):
         <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
         <ProtectYourPC>3</ProtectYourPC>
       </OOBE>
-      <TimeZone>{cfg['time_zone']}</TimeZone>
+      <TimeZone>{cfg["time_zone"]}</TimeZone>
       <UserAccounts>
         <LocalAccounts>
           <LocalAccount wcm:action="add">
@@ -360,6 +375,7 @@ def autounattend_xml(cfg):
 
 # --- virtio driver install .cmd (CRLF) ---------------------------------------
 
+
 def install_virtio_cmd():
     a = DRIVER_ARCH
     return (
@@ -369,24 +385,30 @@ def install_virtio_cmd():
         "set VIRTIO=\r\n"
         f"for %%D in (D E F G H I J K L M N O P Q R S T U V W X Y Z) do if exist %%D:\\NetKVM\\w11\\{a}\\netkvm.inf set VIRTIO=%%D:\r\n"
         "if not defined VIRTIO (\r\n"
-        "    echo virtio-win drive not found >> \"%LOG%\"\r\n"
+        '    echo virtio-win drive not found >> "%LOG%"\r\n'
         "    exit /b 1\r\n"
         ")\r\n"
-        "echo Using virtio-win drive %VIRTIO% >> \"%LOG%\"\r\n"
-        f"pnputil /add-driver %VIRTIO%\\NetKVM\\w11\\{a}\\netkvm.inf /install >> \"%LOG%\" 2>&1\r\n"
-        f"pnputil /add-driver %VIRTIO%\\Balloon\\w11\\{a}\\balloon.inf /install >> \"%LOG%\" 2>&1\r\n"
+        'echo Using virtio-win drive %VIRTIO% >> "%LOG%"\r\n'
+        f'pnputil /add-driver %VIRTIO%\\NetKVM\\w11\\{a}\\netkvm.inf /install >> "%LOG%" 2>&1\r\n'
+        f'pnputil /add-driver %VIRTIO%\\Balloon\\w11\\{a}\\balloon.inf /install >> "%LOG%" 2>&1\r\n'
         "rem GPU driver for the virtio-gpu display (staged for later; no such device during install)\r\n"
-        f"pnputil /add-driver %VIRTIO%\\viogpudo\\w11\\{a}\\viogpudo.inf /install >> \"%LOG%\" 2>&1\r\n"
+        f'pnputil /add-driver %VIRTIO%\\viogpudo\\w11\\{a}\\viogpudo.inf /install >> "%LOG%" 2>&1\r\n'
         "rem virtio-rng: host-backed entropy source\r\n"
-        f"pnputil /add-driver %VIRTIO%\\viorng\\w11\\{a}\\viorng.inf /install >> \"%LOG%\" 2>&1\r\n"
+        f'pnputil /add-driver %VIRTIO%\\viorng\\w11\\{a}\\viorng.inf /install >> "%LOG%" 2>&1\r\n'
         "rem virtio-serial: host/guest communication channel\r\n"
-        f"pnputil /add-driver %VIRTIO%\\vioserial\\w11\\{a}\\vioser.inf /install >> \"%LOG%\" 2>&1\r\n"
+        f'pnputil /add-driver %VIRTIO%\\vioserial\\w11\\{a}\\vioser.inf /install >> "%LOG%" 2>&1\r\n'
         "rem pvpanic: reports guest crashes (BSOD) to QEMU\r\n"
-        f"pnputil /add-driver %VIRTIO%\\pvpanic\\w11\\{a}\\pvpanic.inf /install >> \"%LOG%\" 2>&1\r\n"
+        f'pnputil /add-driver %VIRTIO%\\pvpanic\\w11\\{a}\\pvpanic.inf /install >> "%LOG%" 2>&1\r\n'
         "rem Balloon service reports guest memory stats to QEMU\r\n"
-        "if not exist \"%ProgramFiles%\\Balloon\" mkdir \"%ProgramFiles%\\Balloon\"\r\n"
-        f"copy /y %VIRTIO%\\Balloon\\w11\\{a}\\blnsvr.exe \"%ProgramFiles%\\Balloon\\\" >> \"%LOG%\" 2>&1\r\n"
-        "\"%ProgramFiles%\\Balloon\\blnsvr.exe\" -i >> \"%LOG%\" 2>&1\r\n"
+        'if not exist "%ProgramFiles%\\Balloon" mkdir "%ProgramFiles%\\Balloon"\r\n'
+        f'copy /y %VIRTIO%\\Balloon\\w11\\{a}\\blnsvr.exe "%ProgramFiles%\\Balloon\\" >> "%LOG%" 2>&1\r\n'
+        '"%ProgramFiles%\\Balloon\\blnsvr.exe" -i >> "%LOG%" 2>&1\r\n'
+        "rem VioGpu Resolution Service: viogpudo runs with FlexResolution, so the guest\r\n"
+        "rem resolution follows the QEMU window only while this service (which launches\r\n"
+        "rem viogpuap.exe in each session) is running. The INF copies only the .sys.\r\n"
+        'if not exist "%ProgramFiles%\\VioGpu" mkdir "%ProgramFiles%\\VioGpu"\r\n'
+        f'copy /y %VIRTIO%\\viogpudo\\w11\\{a}\\*.exe "%ProgramFiles%\\VioGpu\\" >> "%LOG%" 2>&1\r\n'
+        '"%ProgramFiles%\\VioGpu\\vgpusrv.exe" -i >> "%LOG%" 2>&1\r\n'
         "exit /b 0\r\n"
     )
 
@@ -398,17 +420,18 @@ def install_virtio_cmd():
 # On current consumer Windows 11, Tamper Protection may silently block the
 # Set-MpPreference call; the policy keys are the part most likely to persist.
 
+
 def disable_defender_cmd():
     return (
         "@echo off\r\n"
         "setlocal\r\n"
         "set LOG=%SystemRoot%\\Temp\\defender-off.log\r\n"
-        "echo Disabling Microsoft Defender (best effort) >> \"%LOG%\"\r\n"
-        "reg add \"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\" /v DisableAntiSpyware /t REG_DWORD /d 1 /f >> \"%LOG%\" 2>&1\r\n"
-        "reg add \"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection\" /v DisableRealtimeMonitoring /t REG_DWORD /d 1 /f >> \"%LOG%\" 2>&1\r\n"
-        "reg add \"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection\" /v DisableBehaviorMonitoring /t REG_DWORD /d 1 /f >> \"%LOG%\" 2>&1\r\n"
+        'echo Disabling Microsoft Defender (best effort) >> "%LOG%"\r\n'
+        'reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender" /v DisableAntiSpyware /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1\r\n'
+        'reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection" /v DisableRealtimeMonitoring /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1\r\n'
+        'reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection" /v DisableBehaviorMonitoring /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1\r\n'
         "rem Try the live toggle too (blocked if Tamper Protection is on; failure is logged, not fatal)\r\n"
-        "powershell -NoProfile -ExecutionPolicy Bypass -Command \"try { Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop } catch { Write-Output $_.Exception.Message }\" >> \"%LOG%\" 2>&1\r\n"
+        'powershell -NoProfile -ExecutionPolicy Bypass -Command "try { Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop } catch { Write-Output $_.Exception.Message }" >> "%LOG%" 2>&1\r\n'
         "exit /b 0\r\n"
     )
 
@@ -419,56 +442,57 @@ def disable_defender_cmd():
 # Batch content can't cause an unattend-schema parse error, and each command
 # logs independently; the script always exits 0 so it can never abort Setup.
 
+
 def setup_tweaks_cmd(computer_name):
     hp_guid = "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c"  # High performance power scheme
     lines = [
         "@echo off",
         "setlocal",
         "set LOG=%SystemRoot%\\Temp\\setup-tweaks.log",
-        "echo Applying post-install tweaks >> \"%LOG%\"",
+        'echo Applying post-install tweaks >> "%LOG%"',
         "rem Set the computer name directly in the registry. Recent Windows 11 builds",
         "rem (24H2+) may ignore <ComputerName> in the answer file and assign a random",
         "rem name; these values take effect on the reboot that follows specialize.",
-        f"reg add HKLM\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ComputerName /v ComputerName /t REG_SZ /d {computer_name} /f >> \"%LOG%\" 2>&1",
-        f"reg add HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters /v Hostname /t REG_SZ /d {computer_name} /f >> \"%LOG%\" 2>&1",
-        f"reg add HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters /v \"NV Hostname\" /t REG_SZ /d {computer_name} /f >> \"%LOG%\" 2>&1",
+        f'reg add HKLM\\SYSTEM\\CurrentControlSet\\Control\\ComputerName\\ComputerName /v ComputerName /t REG_SZ /d {computer_name} /f >> "%LOG%" 2>&1',
+        f'reg add HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters /v Hostname /t REG_SZ /d {computer_name} /f >> "%LOG%" 2>&1',
+        f'reg add HKLM\\SYSTEM\\CurrentControlSet\\Services\\Tcpip\\Parameters /v "NV Hostname" /t REG_SZ /d {computer_name} /f >> "%LOG%" 2>&1',
         "rem High performance power plan",
-        f"powercfg /setactive {hp_guid} >> \"%LOG%\" 2>&1",
+        f'powercfg /setactive {hp_guid} >> "%LOG%" 2>&1',
         "rem Never sleep / display-off / disk-off / hibernate, on AC and battery",
-        "powercfg /change standby-timeout-ac 0 >> \"%LOG%\" 2>&1",
-        "powercfg /change standby-timeout-dc 0 >> \"%LOG%\" 2>&1",
-        "powercfg /change monitor-timeout-ac 0 >> \"%LOG%\" 2>&1",
-        "powercfg /change monitor-timeout-dc 0 >> \"%LOG%\" 2>&1",
-        "powercfg /change disk-timeout-ac 0 >> \"%LOG%\" 2>&1",
-        "powercfg /change disk-timeout-dc 0 >> \"%LOG%\" 2>&1",
-        "powercfg /change hibernate-timeout-ac 0 >> \"%LOG%\" 2>&1",
-        "powercfg /change hibernate-timeout-dc 0 >> \"%LOG%\" 2>&1",
+        'powercfg /change standby-timeout-ac 0 >> "%LOG%" 2>&1',
+        'powercfg /change standby-timeout-dc 0 >> "%LOG%" 2>&1',
+        'powercfg /change monitor-timeout-ac 0 >> "%LOG%" 2>&1',
+        'powercfg /change monitor-timeout-dc 0 >> "%LOG%" 2>&1',
+        'powercfg /change disk-timeout-ac 0 >> "%LOG%" 2>&1',
+        'powercfg /change disk-timeout-dc 0 >> "%LOG%" 2>&1',
+        'powercfg /change hibernate-timeout-ac 0 >> "%LOG%" 2>&1',
+        'powercfg /change hibernate-timeout-dc 0 >> "%LOG%" 2>&1',
         "rem Disable automatic Windows Updates",
-        "reg add HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU /v NoAutoUpdate /t REG_DWORD /d 1 /f >> \"%LOG%\" 2>&1",
+        'reg add HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows\\WindowsUpdate\\AU /v NoAutoUpdate /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1',
         "rem Disable the Windows Search service",
-        "reg add HKLM\\SYSTEM\\CurrentControlSet\\Services\\WSearch /v Start /t REG_DWORD /d 4 /f >> \"%LOG%\" 2>&1",
+        'reg add HKLM\\SYSTEM\\CurrentControlSet\\Services\\WSearch /v Start /t REG_DWORD /d 4 /f >> "%LOG%" 2>&1',
         "rem Enable Win32 long path (>260 char) support",
-        "reg add HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem /v LongPathsEnabled /t REG_DWORD /d 1 /f >> \"%LOG%\" 2>&1",
+        'reg add HKLM\\SYSTEM\\CurrentControlSet\\Control\\FileSystem /v LongPathsEnabled /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1',
         "rem Turn off the Windows firewall for all profiles",
-        "netsh advfirewall set allprofiles state off >> \"%LOG%\" 2>&1",
+        'netsh advfirewall set allprofiles state off >> "%LOG%" 2>&1',
         "rem --- Disable Microsoft Defender during specialize ---",
         "rem Tamper Protection is not yet active in this pass, so policy keys written",
         "rem here are far more likely to persist than the same keys written at first",
         "rem logon. These are policy/config keys only -- no boot-start driver is",
         "rem touched, which is what previously caused a boot loop.",
-        "reg add \"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\" /v DisableAntiSpyware /t REG_DWORD /d 1 /f >> \"%LOG%\" 2>&1",
-        "reg add \"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\" /v DisableAntiVirus /t REG_DWORD /d 1 /f >> \"%LOG%\" 2>&1",
-        "reg add \"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection\" /v DisableRealtimeMonitoring /t REG_DWORD /d 1 /f >> \"%LOG%\" 2>&1",
-        "reg add \"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection\" /v DisableBehaviorMonitoring /t REG_DWORD /d 1 /f >> \"%LOG%\" 2>&1",
-        "reg add \"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection\" /v DisableOnAccessProtection /t REG_DWORD /d 1 /f >> \"%LOG%\" 2>&1",
-        "reg add \"HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection\" /v DisableScanOnRealtimeEnable /t REG_DWORD /d 1 /f >> \"%LOG%\" 2>&1",
+        'reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender" /v DisableAntiSpyware /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1',
+        'reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender" /v DisableAntiVirus /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1',
+        'reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection" /v DisableRealtimeMonitoring /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1',
+        'reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection" /v DisableBehaviorMonitoring /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1',
+        'reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection" /v DisableOnAccessProtection /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1',
+        'reg add "HKLM\\SOFTWARE\\Policies\\Microsoft\\Windows Defender\\Real-Time Protection" /v DisableScanOnRealtimeEnable /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1',
         "rem Pre-clear the Tamper Protection flag while it is still writable",
-        "reg add \"HKLM\\SOFTWARE\\Microsoft\\Windows Defender\\Features\" /v TamperProtection /t REG_DWORD /d 0 /f >> \"%LOG%\" 2>&1",
+        'reg add "HKLM\\SOFTWARE\\Microsoft\\Windows Defender\\Features" /v TamperProtection /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1',
         "rem Stop Defender's scheduled scans",
-        "schtasks /Change /TN \"Microsoft\\Windows\\Windows Defender\\Windows Defender Scheduled Scan\" /DISABLE >> \"%LOG%\" 2>&1",
-        "schtasks /Change /TN \"Microsoft\\Windows\\Windows Defender\\Windows Defender Cache Maintenance\" /DISABLE >> \"%LOG%\" 2>&1",
-        "schtasks /Change /TN \"Microsoft\\Windows\\Windows Defender\\Windows Defender Cleanup\" /DISABLE >> \"%LOG%\" 2>&1",
-        "schtasks /Change /TN \"Microsoft\\Windows\\Windows Defender\\Windows Defender Verification\" /DISABLE >> \"%LOG%\" 2>&1",
+        'schtasks /Change /TN "Microsoft\\Windows\\Windows Defender\\Windows Defender Scheduled Scan" /DISABLE >> "%LOG%" 2>&1',
+        'schtasks /Change /TN "Microsoft\\Windows\\Windows Defender\\Windows Defender Cache Maintenance" /DISABLE >> "%LOG%" 2>&1',
+        'schtasks /Change /TN "Microsoft\\Windows\\Windows Defender\\Windows Defender Cleanup" /DISABLE >> "%LOG%" 2>&1',
+        'schtasks /Change /TN "Microsoft\\Windows\\Windows Defender\\Windows Defender Verification" /DISABLE >> "%LOG%" 2>&1',
         "exit /b 0",
     ]
     return "".join(line + "\r\n" for line in lines)
@@ -476,6 +500,7 @@ def setup_tweaks_cmd(computer_name):
 
 # --- first-logon .cmd (CRLF): make automatic logon permanent -----------------
 # The unattend AutoLogon only covers LogonCount logons; this makes it persist.
+
 
 def firstlogon_cmd(username, password, computer_name):
     key = "HKLM\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion\\Winlogon"
@@ -487,8 +512,10 @@ def firstlogon_cmd(username, password, computer_name):
         "rem setup-tweaks.cmd) and assign their own name during OOBE. Setup is finished",
         "rem by now, so rename via the supported API; it takes effect on the next reboot.",
         f'echo Current computer name: %COMPUTERNAME%, wanted: {computer_name} >> "%LOG%"',
-        (f'if /i not "%COMPUTERNAME%"=="{computer_name}" powershell -NoProfile -ExecutionPolicy Bypass'
-        f' -Command "Rename-Computer -NewName \'{computer_name}\' -Force" >> "%LOG%" 2>&1'),
+        (
+            f'if /i not "%COMPUTERNAME%"=="{computer_name}" powershell -NoProfile -ExecutionPolicy Bypass'
+            f' -Command "Rename-Computer -NewName \'{computer_name}\' -Force" >> "%LOG%" 2>&1'
+        ),
         f'reg add "{key}" /v AutoAdminLogon /t REG_SZ /d 1 /f >> "%LOG%" 2>&1',
         f'reg add "{key}" /v DefaultUserName /t REG_SZ /d "{username}" /f >> "%LOG%" 2>&1',
         f'reg add "{key}" /v DefaultPassword /t REG_SZ /d "{password}" /f >> "%LOG%" 2>&1',
@@ -508,8 +535,18 @@ CYGWIN_SETUP_URL = "https://cygwin.com/setup-x86_64.exe"
 CYGWIN_SETUP_EXE = "setup-x86_64.exe"
 CYGWIN_ROOT = "C:\\cygwin64"
 CYGWIN_PACKAGES = [
-    "vim", "dos2unix", "rsync", "openssh", "unzip", "wget", "make", "zsh",
-    "patch", "bash-completion", "curl", "screen",
+    "vim",
+    "dos2unix",
+    "rsync",
+    "openssh",
+    "unzip",
+    "wget",
+    "make",
+    "zsh",
+    "patch",
+    "bash-completion",
+    "curl",
+    "screen",
 ]
 
 
@@ -520,18 +557,20 @@ def cygwin_install_cmd(mirror):
         "setlocal",
         "set LOG=%SystemRoot%\\Temp\\cygwin-install.log",
         "set SRC=%~dp0",
-        "echo Installing Cygwin from %SRC% >> \"%LOG%\"",
-        (f"\"%SRC%{CYGWIN_SETUP_EXE}\" --quiet-mode --wait --root {root} --site {mirror}"
-        f" --local-package-dir {root}\\var\\cache\\setup"
-        f" --packages {','.join(CYGWIN_PACKAGES)} >> \"%LOG%\" 2>&1"),
+        'echo Installing Cygwin from %SRC% >> "%LOG%"',
+        (
+            f'"%SRC%{CYGWIN_SETUP_EXE}" --quiet-mode --wait --root {root} --site {mirror}'
+            f" --local-package-dir {root}\\var\\cache\\setup"
+            f' --packages {",".join(CYGWIN_PACKAGES)} >> "%LOG%" 2>&1'
+        ),
         f"if not exist {root}\\bin\\bash.exe (",
-        "    echo Cygwin install failed: bash.exe missing >> \"%LOG%\"",
+        '    echo Cygwin install failed: bash.exe missing >> "%LOG%"',
         "    exit /b 0",
         ")",
         "rem Cygwin accepts forward-slash DOS paths; stdin from NUL so a stray prompt cannot hang logon",
         "set SCRIPT=%SRC:\\=/%cygwin-setup.sh",
-        f"{root}\\bin\\bash.exe --login \"%SCRIPT%\" < NUL >> \"%LOG%\" 2>&1",
-        "echo cygwin-setup.sh exited with %ERRORLEVEL% >> \"%LOG%\"",
+        f'{root}\\bin\\bash.exe --login "%SCRIPT%" < NUL >> "%LOG%" 2>&1',
+        'echo cygwin-setup.sh exited with %ERRORLEVEL% >> "%LOG%"',
         "exit /b 0",
     ]
     return "".join(line + "\r\n" for line in lines)
@@ -639,6 +678,7 @@ exit 0
 
 # --- swtpm -------------------------------------------------------------------
 
+
 def start_swtpm(tpm_dir):
     """Start swtpm if available; return QEMU args for the TPM (empty if none)."""
     if not shutil.which("swtpm"):
@@ -647,20 +687,30 @@ def start_swtpm(tpm_dir):
     os.makedirs(tpm_dir, exist_ok=True)
     sock = os.path.join(tpm_dir, "swtpm-sock")
     # Stop any leftover swtpm for this VM.
-    subprocess.run(["pkill", "-f", f"swtpm socket.*{sock}"],
-                   stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=False)
-    subprocess.check_call([
-        "swtpm", "socket", "--tpm2", "--tpmstate", f"dir={tpm_dir}",
-        "--ctrl", f"type=unixio,path={sock}", "--terminate", "--daemon",
-    ])
+    subprocess.run(["pkill", "-f", f"swtpm socket.*{sock}"], stderr=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=False)
+    subprocess.check_call(
+        [
+            "swtpm",
+            "socket",
+            "--tpm2",
+            "--tpmstate",
+            f"dir={tpm_dir}",
+            "--ctrl",
+            f"type=unixio,path={sock}",
+            "--terminate",
+            "--daemon",
+        ]
+    )
     # arm 'virt': MMIO TPM; ppi=off because the PPI region isn't 16K-aligned (HVF rejects it).
     # x86 q35: ISA TPM-TIS.
-    tpm_device = ("tpm-tis-device,tpmdev=tpm0,ppi=off" if ARCH == "arm64"
-                  else "tpm-tis,tpmdev=tpm0")
+    tpm_device = "tpm-tis-device,tpmdev=tpm0,ppi=off" if ARCH == "arm64" else "tpm-tis,tpmdev=tpm0"
     return [
-        "-chardev", f"socket,id=chrtpm,path={sock}",
-        "-tpmdev", "emulator,id=tpm0,chardev=chrtpm",
-        "-device", tpm_device,
+        "-chardev",
+        f"socket,id=chrtpm,path={sock}",
+        "-tpmdev",
+        "emulator,id=tpm0,chardev=chrtpm",
+        "-device",
+        tpm_device,
     ]
 
 
@@ -668,6 +718,7 @@ def start_swtpm(tpm_dir):
 # Emit a QEMU machine spec (one arg per line, '#' comments) in the format used
 # by kovidgoyal/bypy for its Windows VM. bypy launches qemu-system-* with these
 # args and manages swtpm itself at the referenced socket path.
+
 
 def copy_firmware_code(firmware_code):
     """Copy the read-only UEFI code firmware into the project dir; return its
@@ -720,12 +771,12 @@ def machine_spec(firmware_code, disk, ram, cpus):
 
 # --- main --------------------------------------------------------------------
 
+
 def main():
     here = Path(__file__).resolve().parent
     os.chdir(here)
 
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--iso", help="Windows install ISO (default: newest match in --iso-dir)")
     ap.add_argument("--iso-dir", default="/tmp", help="directory to search for the ISO (default: /tmp)")
     ap.add_argument("--disk", default="SystemDisk.qcow2", help="VM system disk image")
@@ -736,11 +787,9 @@ def main():
     ap.add_argument("--password", default="et tu brutus", help="local admin password")
     ap.add_argument("--display", default=DISPLAY_DEFAULT, help="QEMU -display backend")
     ap.add_argument("--image-index", type=int, default=3, help="WIM image index to install (3 = Pro)")
-    ap.add_argument("--cygwin-mirror", default="https://mirrors.kernel.org/sourceware/cygwin/",
-                    help="Cygwin package mirror used during the in-guest install")
+    ap.add_argument("--cygwin-mirror", default="https://mirrors.kernel.org/sourceware/cygwin/", help="Cygwin package mirror used during the in-guest install")
     ap.add_argument("--dry-run", action="store_true", help="generate files and print the QEMU command, but do not launch")
-    ap.add_argument("--machine-spec", action="store_true",
-                    help="print a kovidgoyal/bypy machine spec for the installed VM and exit")
+    ap.add_argument("--machine-spec", action="store_true", help="print a kovidgoyal/bypy machine spec for the installed VM and exit")
     args = ap.parse_args()
 
     if args.machine_spec:
@@ -757,8 +806,7 @@ def main():
         firmware_code = copy_firmware_code(firmware_code)  # local relative copy
 
     virtio_iso = os.environ.get("VIRTIO_ISO", "virtio/virtio-win.iso")
-    virtio_url = ("https://fedorapeople.org/groups/virt/virtio-win/"
-                  "direct-downloads/stable-virtio/virtio-win.iso")
+    virtio_url = "https://fedorapeople.org/groups/virt/virtio-win/direct-downloads/stable-virtio/virtio-win.iso"
     if not os.path.isfile(virtio_iso) and not args.dry_run:
         print("Downloading virtio-win drivers ISO...")
         os.makedirs(os.path.dirname(virtio_iso) or ".", exist_ok=True)
@@ -798,7 +846,9 @@ def main():
         "time_zone": "India Standard Time",
         "product_key": "VK7JG-NPHTM-C97JM-9MPGT-3V66T",  # generic Pro key (does NOT activate)
         "image_index": args.image_index,
-        "efi_mb": efi_mb, "msr_mb": msr_mb, "windows_mb": windows_mb,
+        "efi_mb": efi_mb,
+        "msr_mb": msr_mb,
+        "windows_mb": windows_mb,
     }
 
     # Write answer file + helper scripts, then build the unattend ISO.
@@ -808,12 +858,9 @@ def main():
     Path(unattend_dir, "install-virtio.cmd").write_bytes(install_virtio_cmd().encode("ascii"))
     Path(unattend_dir, "disable-defender.cmd").write_bytes(disable_defender_cmd().encode("ascii"))
     Path(unattend_dir, "setup-tweaks.cmd").write_bytes(setup_tweaks_cmd(cfg["computer_name"]).encode("ascii"))
-    Path(unattend_dir, "firstlogon.cmd").write_bytes(
-        firstlogon_cmd(args.username, args.password, cfg["computer_name"]).encode("ascii", "replace"))
-    Path(unattend_dir, "cygwin-install.cmd").write_bytes(
-        cygwin_install_cmd(args.cygwin_mirror).encode("ascii"))
-    Path(unattend_dir, "cygwin-setup.sh").write_bytes(
-        cygwin_setup_sh(args.username, args.password).encode("utf-8"))
+    Path(unattend_dir, "firstlogon.cmd").write_bytes(firstlogon_cmd(args.username, args.password, cfg["computer_name"]).encode("ascii", "replace"))
+    Path(unattend_dir, "cygwin-install.cmd").write_bytes(cygwin_install_cmd(args.cygwin_mirror).encode("ascii"))
+    Path(unattend_dir, "cygwin-setup.sh").write_bytes(cygwin_setup_sh(args.username, args.password).encode("utf-8"))
     if os.path.isfile(cygwin_setup):
         shutil.copyfile(cygwin_setup, os.path.join(unattend_dir, CYGWIN_SETUP_EXE))
     # Host public keys -> guest ~/.ssh/authorized_keys for passwordless ssh.
@@ -845,34 +892,59 @@ def main():
 
     qemu = [
         QEMU_BIN,
-        "-name", f"Windows 11 {'ARM' if ARCH == 'arm64' else 'x64'}",
+        "-name",
+        f"Windows 11 {'ARM' if ARCH == 'arm64' else 'x64'}",
         *machine_args,
-        "-accel", ACCEL,
-        "-cpu", "host",
-        "-smp", str(args.cpus),
-        "-m", args.ram,
-        "-drive", f"if=pflash,format=raw,readonly=on,file={firmware_code}",
-        "-drive", f"if=pflash,format=raw,file={vars_fd}",
+        "-accel",
+        ACCEL,
+        "-cpu",
+        "host",
+        "-smp",
+        str(args.cpus),
+        "-m",
+        args.ram,
+        "-drive",
+        f"if=pflash,format=raw,readonly=on,file={firmware_code}",
+        "-drive",
+        f"if=pflash,format=raw,file={vars_fd}",
         *display_dev,
-        "-device", "qemu-xhci",
-        "-device", "usb-kbd",
-        "-device", "usb-tablet",
-        "-drive", f"if=none,id=installer,media=cdrom,readonly=on,file={iso}",
-        "-device", "usb-storage,drive=installer,bootindex=0",
-        "-drive", f"if=none,id=unattend,media=cdrom,readonly=on,file={unattend_iso}",
-        "-device", "usb-storage,drive=unattend",
-        "-drive", f"if=none,id=virtio,media=cdrom,readonly=on,file={virtio_iso}",
-        "-device", "usb-storage,drive=virtio",
-        "-device", "virtio-balloon-pci",
-        "-device", "virtio-rng-pci",
-        "-device", "virtio-serial-pci",
-        "-device", "pvpanic-pci",
-        "-drive", f"if=none,id=system,format=qcow2,file={args.disk}",
-        "-device", "nvme,drive=system,serial=win11disk,bootindex=1",
-        "-nic", "user,model=virtio-net-pci",
+        "-device",
+        "qemu-xhci",
+        "-device",
+        "usb-kbd",
+        "-device",
+        "usb-tablet",
+        "-drive",
+        f"if=none,id=installer,media=cdrom,readonly=on,file={iso}",
+        "-device",
+        "usb-storage,drive=installer,bootindex=0",
+        "-drive",
+        f"if=none,id=unattend,media=cdrom,readonly=on,file={unattend_iso}",
+        "-device",
+        "usb-storage,drive=unattend",
+        "-drive",
+        f"if=none,id=virtio,media=cdrom,readonly=on,file={virtio_iso}",
+        "-device",
+        "usb-storage,drive=virtio",
+        "-device",
+        "virtio-balloon-pci",
+        "-device",
+        "virtio-rng-pci",
+        "-device",
+        "virtio-serial-pci",
+        "-device",
+        "pvpanic-pci",
+        "-drive",
+        f"if=none,id=system,format=qcow2,file={args.disk}",
+        "-device",
+        "nvme,drive=system,serial=win11disk,bootindex=1",
+        "-nic",
+        "user,model=virtio-net-pci",
         *tpm_args,
-        "-display", args.display,
-        "-serial", "none",
+        "-display",
+        args.display,
+        "-serial",
+        "none",
     ]
 
     print(f"\nHost: {SYSTEM}/{MACHINE} -> installing Windows 11 {ARCH}")
