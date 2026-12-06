@@ -140,10 +140,21 @@ def startup(vm_dir, timeout=30):
     monitor_path = monitor_template.format(vm_dir)
     with open(machine_spec_template.format(vm_dir)) as f:
         cmdline = cmdline_for_machine_spec(f, monitor_path)
+    swtpm = None
     if (tpm_dir := os.path.join(vm_dir, 'tpm')) and os.path.isdir(tpm_dir):
-        subprocess.Popen([
-            find_executable('swtpm'), 'socket', '--tpmstate', f'dir={tpm_dir}',
+        tpm_state = f'dir={tpm_dir}'
+        # Kill any swtpm left over from a previous failed start of this VM,
+        # it would otherwise hold the lock on the TPM state
+        subprocess.run(['pkill', '-f', f'swtpm socket --tpmstate {tpm_state} '], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        swtpm = subprocess.Popen([
+            find_executable('swtpm'), 'socket', '--tpmstate', tpm_state,
             '--ctrl', f'type=unixio,path={tpm_dir}/swtpm.sock,terminate', '--tpm2'])
+
+    def fail(msg):
+        if swtpm is not None and swtpm.poll() is None:
+            swtpm.kill()
+        raise SystemExit(msg)
+
     session_name = vm_dir.strip('/').replace('/', '-').replace(' ', '_')
     cmdline = ['screen', '-U', '-d', '-m', '-S', session_name] + cmdline
     # print(shlex.join(cmdline), file=sys.stderr)
@@ -156,11 +167,11 @@ def startup(vm_dir, timeout=30):
     print('Waiting for monitor socket creation', monitor_path, '...', file=sys.stderr)
     rc = p.wait()
     if rc != 0:
-        raise SystemExit(rc)
+        fail(rc)
     while not os.path.exists(monitor_path):
         sleep(0.01)
         if monotonic() - start > timeout:
-            raise SystemExit(f'VM failed to create monitor socket in {timeout} seconds')
+            fail(f'VM failed to create monitor socket in {timeout} seconds, run it manually with:\n{shlex.join(cmdline[6:])}')
     return monitor_path
 
 
