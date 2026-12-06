@@ -64,9 +64,9 @@ def cmdline_for_machine_spec(lines, monitor_path):
             if line.startswith('-machine '):
                 spec = line.split(' ', 1)[-1]
                 if 'q35' in spec:
-                    prefix.append('qemu-system-x86_64')
+                    prefix.append(find_executable('qemu-system-x86_64'))
                 elif 'virt' in spec:
-                    prefix.append('qemu-system-aarch64')
+                    prefix.append(find_executable('qemu-system-aarch64'))
                 else:
                     raise ValueError(f'Unknown machine type: {spec}')
                 if 'accel=kvm' in spec:
