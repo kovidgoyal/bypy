@@ -82,9 +82,25 @@ def cmdline_for_machine_spec(lines, monitor_path):
     return prefix + ans
 
 
+def connect_to_monitor(monitor_path, timeout=2):
+    # QEMU's monitor accepts only one client at a time and stops listening
+    # briefly after a client disconnects, so retry refused connections
+    start = monotonic()
+    while True:
+        s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            s.connect(monitor_path)
+        except ConnectionRefusedError:
+            s.close()
+            if monotonic() - start > timeout:
+                raise
+            sleep(0.05)
+        else:
+            return s
+
+
 def run_monitor_command(monitor_path, cmd='info usernet', data_is_complete=lambda x: False, get_output=True, timeout=0.5):
-    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-    s.connect(monitor_path)
+    s = connect_to_monitor(monitor_path)
     with s:
         s.sendall(cmd.encode('utf-8') + b'\n')
         if not get_output:
@@ -109,6 +125,23 @@ def run_monitor_command(monitor_path, cmd='info usernet', data_is_complete=lambd
             else:
                 sleep(0.01)
         return data.decode('utf-8', 'replace')
+
+
+def monitor_is_live(monitor_path):
+    ''' Return True if a VM is listening on monitor_path. A socket file that
+    nothing is listening on, left behind when QEMU dies, is deleted. '''
+    if not os.path.exists(monitor_path):
+        return False
+    try:
+        connect_to_monitor(monitor_path).close()
+    except ConnectionRefusedError:
+        print('Removing stale monitor socket', monitor_path, file=sys.stderr)
+        try:
+            os.remove(monitor_path)
+        except FileNotFoundError:
+            pass
+        return False
+    return True
 
 
 def get_ssh_port(monitor_path):
@@ -178,7 +211,7 @@ def startup(vm_dir, timeout=30):
 def ssh_port_for_vm_dir(vm_dir, start_if_not_running=True):
     monitor_path = monitor_template.format(vm_dir)
     just_started = False
-    if not os.path.exists(monitor_path):
+    if not monitor_is_live(monitor_path):
         if not start_if_not_running:
             return -1
         startup(vm_dir)
@@ -387,7 +420,7 @@ def shutdown_vm_dir(vm_dir):
     timeout = 20
     start = monotonic()
     monitor_path = monitor_template.format(vm_dir)
-    if not os.path.exists(monitor_path):
+    if not monitor_is_live(monitor_path):
         print('VM already shutdown', file=sys.stderr)
         return
     m = metadata_from_vm_dir(vm_dir)
@@ -411,7 +444,7 @@ def ensure_halted(vm_dir):
     monitor_path = monitor_template.format(vm_dir)
     while os.path.exists(monitor_path) and monotonic() - start < timeout:
         sleep(0.1)
-    if os.path.exists(monitor_path):
+    if monitor_is_live(monitor_path):
         if start >= 0:
             print(vm_dir, 'failed to shutdown in', timeout, 'seconds. Halting', file=sys.stderr)
         run_monitor_command(monitor_path, 'quit')
@@ -447,7 +480,7 @@ def shutdown_all(spec):
     running = []
     for x in os.listdir(spec):
         x = os.path.join(spec, x)
-        if os.path.exists(monitor_template.format(x)):
+        if monitor_is_live(monitor_template.format(x)):
             running.append(x)
     workers = [threading.Thread(target=shutdown_vm_dir, args=(x,)) for x in running]
     for w in workers:
