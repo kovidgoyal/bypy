@@ -103,6 +103,21 @@ def create_entitlements_file(entitlements=None):
         f.write(plistlib.dumps(entitlements or {}))
 
 
+def stapler_cmd():
+    # Use stapler directly from the active developer directory rather than via
+    # xcrun. xcrun runs xcodebuild -find to locate tools, and macOS refuses to
+    # run xcodebuild from Xcode versions it considers too old (for example Xcode
+    # 12.4 on Sequoia), killing it with SIGKILL, even though the stapler
+    # binary itself works fine.
+    try:
+        dev_dir = subprocess.check_output(['xcode-select', '-p']).decode('utf-8').strip()
+    except Exception:
+        dev_dir = ''
+    if dev_dir and os.access(q := os.path.join(dev_dir, 'usr', 'bin', 'stapler'), os.X_OK):
+        return [q]
+    return ['xcrun', 'stapler']
+
+
 def notarize_app(app_path, name='program'):
     # See
     # https://developer.apple.com/documentation/xcode/notarizing_your_app_before_distribution/customizing_the_notarization_workflow?language=objc
@@ -149,7 +164,8 @@ def notarize_app(app_path, name='program'):
 
     with timeit() as times:
         print('Stapling notarization ticket')
-        run('xcrun', 'stapler', 'staple', '-v', app_path)
-        run('xcrun', 'stapler', 'validate', '-v', app_path)
+        stapler = stapler_cmd()
+        run(*stapler, 'staple', '-v', app_path)
+        run(*stapler, 'validate', '-v', app_path)
         run('spctl', '--verbose=4', '--assess', '--type', 'execute', app_path)
     print('Stapling took {} minutes and {} seconds'.format(*times))
