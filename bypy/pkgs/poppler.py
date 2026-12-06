@@ -31,6 +31,12 @@ def main(args):
                     re.compile(r'macro_optional_find_package\(Cairo [^)]*\)'),
                     'set(CAIRO_FOUND false)')
     if iswindows:
+        # MSVC instantiates the destructor of a by-value unique_ptr
+        # parameter in the inline constructor, where Array is incomplete
+        replace_in_file(
+            'poppler/Object.h',
+            'explicit Object(std::unique_ptr<Array> arrayA)',
+            'explicit Object(std::unique_ptr<Array> &&arrayA)')
         opjinc = f'{PREFIX}/include/openjpeg'.replace('\\', '/')
         opjlib = f'{PREFIX}/lib/openjp2.lib'.replace('\\', '/')
         replace_in_file(
