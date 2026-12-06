@@ -110,7 +110,10 @@ def run_worker(args):
             rc = 1
     # We do this via SH because running SH leaves the python stdout pipe in a funny
     # state where it substitutes U+2190 for ESC bytes. Running via cat avoids that
-    subprocess.Popen(['cat', logpath]).wait()
+    if os.path.exists(logpath):
+        subprocess.Popen(['cat', logpath]).wait()
+    else:
+        print(f'screen exited without creating a log at {logpath}, check the error above', file=sys.stderr)
     sys.stdout.flush()
     raise SystemExit(rc)
 

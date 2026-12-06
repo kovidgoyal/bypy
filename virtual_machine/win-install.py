@@ -547,6 +547,7 @@ CYGWIN_PACKAGES = [
     "bash-completion",
     "curl",
     "screen",
+    "ncurses",  # for tic, to compile the kitty terminfo
 ]
 
 
@@ -639,6 +640,13 @@ done
 if [ ! -f "$HOME_DIR/.zshrc" ]; then
     log "Creating empty $HOME_DIR/.zshrc"
     touch "$HOME_DIR/.zshrc"
+fi
+
+# Compile the host's kitty terminfo (if copied onto the media) so that
+# programs such as screen work when ssh-ing in from kitty with TERM=xterm-kitty.
+if [ -f "$SCRIPT_DIR/kitty.terminfo" ]; then
+    log "Installing kitty terminfo"
+    tic -x -o "$HOME_DIR/.terminfo" "$SCRIPT_DIR/kitty.terminfo" || log "WARNING: tic of kitty terminfo failed"
 fi
 
 # Set an sshd_config directive to a value, replacing any existing (even commented) line.
@@ -877,6 +885,13 @@ def main():
             # ".zshrc" -> "dotfile-zshrc" on the media.
             dest = os.path.join(unattend_dir, "dotfile-" + src_name.lstrip("."))
             shutil.copyfile(host_file, dest)
+    # Host kitty terminfo -> guest ~/.terminfo (compiled with tic in the guest).
+    try:
+        ti = subprocess.run(["infocmp", "-a", "xterm-kitty"], capture_output=True, check=True).stdout
+    except (OSError, subprocess.CalledProcessError):
+        print("NOTE: could not get xterm-kitty terminfo via infocmp; screen will not work over ssh from kitty.")
+    else:
+        Path(unattend_dir, "kitty.terminfo").write_bytes(ti)
     unattend_iso = "unattend.iso"
     build_iso(unattend_dir, unattend_iso)
 
