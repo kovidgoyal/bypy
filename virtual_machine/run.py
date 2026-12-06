@@ -6,6 +6,7 @@ import atexit
 import json
 import os
 import shlex
+import shutil
 import socket
 import subprocess
 import sys
@@ -122,13 +123,27 @@ def get_ssh_port(monitor_path):
     return int(data_is_complete(data))
 
 
+def find_executable(name):
+    # On macOS hosts Homebrew installs to locations that are often not on PATH
+    # (for example when run via sudo or ssh)
+    if ans := shutil.which(name):
+        return ans
+    for prefix in ('/opt/homebrew/bin', '/usr/local/bin'):
+        q = os.path.join(prefix, name)
+        if os.access(q, os.X_OK):
+            return q
+    raise SystemExit(f'Could not find the {name} executable, make sure it is installed')
+
+
 def startup(vm_dir, timeout=30):
     start = monotonic()
     monitor_path = monitor_template.format(vm_dir)
     with open(machine_spec_template.format(vm_dir)) as f:
         cmdline = cmdline_for_machine_spec(f, monitor_path)
     if (tpm_dir := os.path.join(vm_dir, 'tpm')) and os.path.isdir(tpm_dir):
-        subprocess.Popen(f'swtpm socket --tpmstate dir={tpm_dir} --ctrl type=unixio,path={tpm_dir}/swtpm.sock,terminate --tpm2'.split())
+        subprocess.Popen([
+            find_executable('swtpm'), 'socket', '--tpmstate', f'dir={tpm_dir}',
+            '--ctrl', f'type=unixio,path={tpm_dir}/swtpm.sock,terminate', '--tpm2'])
     session_name = vm_dir.strip('/').replace('/', '-').replace(' ', '_')
     cmdline = ['screen', '-U', '-d', '-m', '-S', session_name] + cmdline
     # print(shlex.join(cmdline), file=sys.stderr)
