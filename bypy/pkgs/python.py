@@ -134,7 +134,16 @@ def windows_python(args):
             for f in glob.glob(os.path.abspath(os.path.join(PREFIX, pat))):
                 shutil.copyfile(f, os.path.join(openssl_dir, os.path.basename(f)))
         shutil.copytree(os.path.join(PREFIX, 'include', 'openssl'), os.path.join(openssl_dir, 'include', 'openssl'))
-        shutil.copyfile(os.path.join(PREFIX, 'include', 'openssl', 'applink.c'), os.path.join(openssl_dir, 'include', 'applink.c'))
+        applink = os.path.join(PREFIX, 'include', 'openssl', 'applink.c')
+        if os.path.exists(applink):
+            shutil.copyfile(applink, os.path.join(openssl_dir, 'include', 'applink.c'))
+        else:
+            # OpenSSL only installs applink.c when uplink is enabled, which
+            # it is only for x86/x86_64. Python's _ssl.vcxproj unconditionally
+            # compiles it, so provide an empty stub (applink is unused
+            # without uplink).
+            with open(os.path.join(openssl_dir, 'include', 'applink.c'), 'w') as f:
+                f.write('/* applink is not needed on this architecture */\n')
         libssl = glob.glob(os.path.join(openssl_dir, 'libssl*.dll'))[0]
         suffix = os.path.basename(libssl).split('.')[0][len('libssl'):]
         replace_in_file('PCbuild/openssl.props', re.compile(r'<_DLLSuffix>.+?<OpenSSLDLLSuffix', re.DOTALL),
