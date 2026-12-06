@@ -309,9 +309,13 @@ def remote_or_local(name, stdout_converter=None):
                 script = f.read()
             start = monotonic()
             limit = 120
+            # Must be longer than the time startup() waits for the VM monitor
+            # socket, otherwise its error message is lost and the VM is
+            # started repeatedly.
+            attempt_timeout = 45
             while monotonic() - start < limit:
                 try:
-                    cp = subprocess.run(cmd + rcmd, input=script, text=True, timeout=limit/10, stdout=subprocess.PIPE)
+                    cp = subprocess.run(cmd + rcmd, input=script, text=True, timeout=attempt_timeout, stdout=subprocess.PIPE)
                 except subprocess.TimeoutExpired:
                     continue
                 if cp.returncode != 0:
