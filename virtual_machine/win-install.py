@@ -758,7 +758,7 @@ def machine_spec(firmware_code, disk, ram, cpus):
         "-device nvme,drive=system,serial=win11disk",
         "-rtc base=localtime,clock=host",
         "# USB input devices",
-        "-usb -device usb-tablet -device usb-kbd",
+        "-device qemu-xhci -device usb-tablet -device usb-kbd",
         "# Network: ssh reachable on the auto-assigned forwarded host port",
         "-netdev user,id=net0,hostfwd=tcp:0.0.0.0:0-:22",
         "-device virtio-net-pci,netdev=net0",
