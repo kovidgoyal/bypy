@@ -278,7 +278,7 @@ def remote_or_local(name, stdout_converter=None):
                 return func(path)
             if not path:
                 return func({'spec': spec, 'cmd': cmd})
-            rcmd = ['python', '-', '--running-remotely', f'{name}', path]
+            rcmd = ['python3', '-', '--running-remotely', f'{name}', path]
             with open(__file__) as f:
                 script = f.read()
             start = monotonic()
