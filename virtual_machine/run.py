@@ -5,6 +5,7 @@
 import atexit
 import json
 import os
+import platform
 import shlex
 import shutil
 import socket
@@ -40,7 +41,8 @@ def os_from_machine_spec(raw):
 def metadata_from_vm_dir(vm_dir):
     with open(machine_spec_template.format(vm_dir)) as f:
         raw = f.read()
-    return {'os': os_from_machine_spec(raw), 'is_accelerated': 'accel=kvm' in raw}
+    is_accelerated = bool(resolve_machine_spec(raw.splitlines())[1])
+    return {'os': os_from_machine_spec(raw), 'is_accelerated': is_accelerated}
 
 
 def shutdown_cmd_for_os(os):
@@ -54,25 +56,93 @@ def shutdown_cmd_for_os(os):
 with_gui = False
 
 
-def cmdline_for_machine_spec(lines, monitor_path):
+def host_arch():
+    m = platform.machine().lower()
+    return {'arm64': 'aarch64', 'amd64': 'x86_64', 'x64': 'x86_64'}.get(m, m)
+
+
+def guest_arch_for_machine(machine):
+    if 'q35' in machine:
+        return 'x86_64'
+    if 'virt' in machine:
+        return 'aarch64'
+    raise ValueError(f'Unknown machine type: {machine}')
+
+
+def available_accelerator(guest_arch):
+    ''' Return the hardware accelerator usable on this host for the specified
+    guest architecture or the empty string if the guest must be emulated. '''
+    if guest_arch != host_arch():
+        return ''
+    if sys.platform == 'darwin':
+        return 'hvf'
+    if sys.platform.startswith('linux') and os.access('/dev/kvm', os.R_OK | os.W_OK):
+        return 'kvm'
+    return ''
+
+
+def explicit_accelerator(args, machine):
+    ''' Return the accelerator explicitly requested by the machine spec, via
+    -machine accel=, -enable-kvm or -accel, or the empty string if none. '''
+    for x in machine.split(','):
+        k, sep, v = x.partition('=')
+        if sep and k == 'accel':
+            return v
+    if '-enable-kvm' in args:
+        return 'kvm'
+    for i, x in enumerate(args[:-1]):
+        if x == '-accel':
+            for y in args[i+1].split(','):
+                k, sep, v = y.partition('=')
+                if not sep:
+                    return k
+                if k == 'accel':
+                    return v
+    return ''
+
+
+def resolve_machine_spec(lines):
+    ''' Convert the lines of a machine-spec into QEMU arguments, adapting them
+    to the host this is running on. If the spec does not explicitly choose an
+    accelerator (via -machine accel=, -enable-kvm or -accel) then the best
+    accelerator for this host is used, and a -cpu max is replaced by -cpu host
+    when accelerated. Returns the arguments, the accelerator in use (empty
+    string for emulation) and the guest architecture. '''
     ans = []
-    prefix = []
     for line in lines:
         line = line.strip()
         if line and not line.startswith('#'):
             ans.extend(shlex.split(line))
-            if line.startswith('-machine '):
-                spec = line.split(' ', 1)[-1]
-                if 'q35' in spec:
-                    prefix.append(find_executable('qemu-system-x86_64'))
-                elif 'virt' in spec:
-                    prefix.append(find_executable('qemu-system-aarch64'))
-                else:
-                    raise ValueError(f'Unknown machine type: {spec}')
-                if 'accel=kvm' in spec:
-                    prefix.append('-enable-kvm')
-    if not prefix:
+    try:
+        midx = ans.index('-machine') + 1
+        machine = ans[midx]
+    except (ValueError, IndexError):
         raise ValueError('No -machine specification found')
+    guest_arch = guest_arch_for_machine(machine)
+    explicit_accel = explicit_accelerator(ans, machine)
+    if explicit_accel:
+        return ans, ('' if explicit_accel == 'tcg' else explicit_accel), guest_arch
+    accel = available_accelerator(guest_arch)
+    if accel:
+        ans[midx] = f'{machine},accel={accel}'
+    for i, x in enumerate(ans[:-1]):
+        if x == '-cpu':
+            cpu = ans[i+1]
+            if accel:
+                if cpu.split(',')[0] == 'max':
+                    ans[i+1] = 'host'
+            elif guest_arch == 'aarch64' and cpu == 'max':
+                # Use a faster to emulate implementation of pointer authentication
+                ans[i+1] = 'max,pauth-impdef=on'
+    return ans, accel, guest_arch
+
+
+def cmdline_for_machine_spec(lines, monitor_path):
+    ans, accel, guest_arch = resolve_machine_spec(lines)
+    prefix = [find_executable(f'qemu-system-{guest_arch}')]
+    # -accel cannot be combined with -enable-kvm as that sets -machine accel=
+    if accel == 'kvm' and '-enable-kvm' not in ans and '-accel' not in ans:
+        prefix.append('-enable-kvm')
     ans.extend(['-k', 'en-us'])
     ans.extend(['-monitor', f'unix:{monitor_path},server,nowait'])
     if with_gui:

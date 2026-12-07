@@ -37,8 +37,9 @@ def build_vm(chroot: Chroot):
 
     machine_spec = [
         f'-name {chroot.vm_name}',
-        '-machine ' + ('virt' if is_arm else 'type=q35,accel=kvm'),
-        '-cpu ' + ('max,pauth-impdef=on' if is_arm else 'host'),
+        '# The accelerator and CPU model are chosen at runtime based on the host the VM is run on',
+        '-machine ' + ('virt' if is_arm else 'type=q35'),
+        '-cpu max',
         '# num of cores',
         '-smp 4,cores=2',
         '# Amount of RAM',
