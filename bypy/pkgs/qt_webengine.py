@@ -35,6 +35,12 @@ def main(args):
             'src/3rdparty/chromium/third_party/dav1d/libdav1d/include/compat/msvc/stdatomic.h',
             re.compile(r'^#if\s+defined\(__clang__\)\s*&&\s*__has_include_next\(<stdatomic\.h>\)', re.MULTILINE),
             '#if defined(__clang__)\n#if __has_include_next(<stdatomic.h>)\n#define DAV1D_USE_CLANG_STDATOMIC\n#endif\n#endif\n#ifdef DAV1D_USE_CLANG_STDATOMIC')
+        # MSVC fails to use a pointer to std::unique_ptr::operator* as a
+        # projection in std::ranges::find, so use a lambda instead
+        replace_in_file(
+            'src/3rdparty/chromium/content/browser/cookie_store/cookie_store_manager.cc',
+            '&std::unique_ptr<CookieChangeSubscription>::operator*);',
+            '[](const std::unique_ptr<CookieChangeSubscription>& p) -> const CookieChangeSubscription& { return *p; });')
 
     qt_build(conf, for_webengine=True)
 
