@@ -202,7 +202,7 @@ class Chroot:
         yield p(
             'apt-get install -y build-essential software-properties-common'
             ' nasm chrpath zsh git uuid-dev libmount-dev apt-transport-https patchelf'
-            ' dh-autoreconf gperf strace sudo vim screen zsh-syntax-highlighting'
+            ' dh-autoreconf gperf strace sudo vim screen zsh-syntax-highlighting kitty-terminfo'
         )
         for cmd in install_kitten(self.image_arch):
             yield p(cmd)
