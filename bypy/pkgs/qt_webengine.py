@@ -1,5 +1,3 @@
-#!/usr/bin/env python
-# vim:fileencoding=utf-8
 # License: GPLv3 Copyright: 2019, Kovid Goyal <kovid at kovidgoyal.net>
 
 
@@ -11,7 +9,7 @@ from bypy.utils import qt_build, replace_in_file, require_ram
 
 
 def main(args):
-    require_ram(24 if islinux else 8)
+    require_ram(8)
     conf = '-feature-qtwebengine-build -feature-qtwebengine-widgets-build'
     conf += ' -no-feature-qtwebengine-quick-build'
     conf += ' -no-feature-webengine-rust-build'
