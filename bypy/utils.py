@@ -515,7 +515,16 @@ def qt_build(configure_args="", for_webengine=False, dep_name="", **env):
             ext = f.rpartition(".")[2].lower()
             if ext in ("ninja", "py", "bat", "json", "sh", "cc"):
                 replace_in_file(f, "ninja -C", f"ninja -j {num} -C", missing_ok=True)
-    run(*cmd, library_path=True, append_to_path=append_to_path, env=env)
+    # perl must be on PATH during the build as well, for example, on ARM64
+    # chromium's ffmpeg assembly is built via gaspp_armasm64.py which runs a
+    # bare "perl" with gas-preprocessor.pl
+    run(
+        *cmd,
+        library_path=True,
+        append_to_path=append_to_path,
+        env=env,
+        prepend_to_path=prepend_to_path or None,
+    )
     run(CMAKE, "--install", ".", "--prefix", f"{build_dir()}/qt", env=env)
     relocate_pkgconfig_files(prefix=PREFIX + "/qt")
     # if iswindows:
