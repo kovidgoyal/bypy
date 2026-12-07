@@ -28,7 +28,13 @@ def main(args):
             'configure.cmake',
             re.compile(r'qt_webengine_configure_check\("(visual-studio|msvc-2019|msvc-2022)".+?\)', re.DOTALL),
             '')
-
+        # With /Zc:preprocessor MSVC errors out on the undefined function-like
+        # macro __has_include_next even though defined(__clang__) is false, so
+        # split the check into nested conditionals
+        replace_in_file(
+            'src/3rdparty/chromium/third_party/dav1d/libdav1d/include/compat/msvc/stdatomic.h',
+            re.compile(r'^#if\s+defined\(__clang__\)\s*&&\s*__has_include_next\(<stdatomic\.h>\)', re.MULTILINE),
+            '#if defined(__clang__)\n#if __has_include_next(<stdatomic.h>)\n#define DAV1D_USE_CLANG_STDATOMIC\n#endif\n#endif\n#ifdef DAV1D_USE_CLANG_STDATOMIC')
 
     qt_build(conf, for_webengine=True)
 
