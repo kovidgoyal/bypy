@@ -262,8 +262,8 @@ date >> /root/fix-mounting-ran-at
         file('/etc/cron.d/fix-mounting', '@reboot root /usr/local/bin/fix-mounting')
 
         user = USER
-        for path, spec in files_to_copy(user):
-            file(path, spec['data'], owner=spec.get('owner', 'root:root'), defer=spec.get('defer', False))
+        for path, spec in files_to_copy(user).items():
+            file(path, spec['data'], owner=spec.get('owner', 'root:root'), defer=spec.get('defer', False), needs_encoding=False)
 
         ans = {
             'fs_setup': [
