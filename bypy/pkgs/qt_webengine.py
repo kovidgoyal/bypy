@@ -40,6 +40,12 @@ def main(args):
             'src/3rdparty/chromium/content/browser/cookie_store/cookie_store_manager.cc',
             re.compile(r'std::ranges::find\(\s*(\w+),\s*\*(\w+),\s*&std::unique_ptr<CookieChangeSubscription>::operator\*\)'),
             r'std::ranges::find_if(\1, [&](const std::unique_ptr<CookieChangeSubscription>& p) { return *p == *\2; })')
+        # The lambda parameter pack named args shadows the enclosing function
+        # template's parameter pack also named args and MSVC wrongly expands
+        # the outer pack inside the lambda body, so rename the lambda's pack
+        fsam = 'src/3rdparty/chromium/content/browser/file_system_access/file_system_access_manager_impl.h'
+        replace_in_file(fsam, 'CallbackArgs... args) {', 'CallbackArgs... callback_args) {')
+        replace_in_file(fsam, 'std::forward<CallbackArgs>(args)...', 'std::forward<CallbackArgs>(callback_args)...')
 
     qt_build(conf, for_webengine=True)
 
