@@ -53,6 +53,43 @@ def main(args):
                 r'base::SequencedTaskRunner::GetCurrentDefault\(\),\s*std::move\(callback\)\)', re.DOTALL),
             'base::BindPostTaskToCurrentDefault(std::move(callback))')
 
+        # MSVC confuses the function parameter pack of the lambda with that of
+        # the enclosing function template in RouteToAgent() and
+        # RouteToManager(), so move the lambdas out into namespace scope
+        # functors that do not reference the enclosing function's packs.
+        cad = 'src/3rdparty/chromium/components/autofill/content/browser/content_autofill_driver.cc'
+        replace_in_file(cad, '// Routes an event from the browser to one or multiple AutofillAgents.\n', """\
+template <typename... AgentArgs>
+struct AgentCaller {
+  void (mojom::AutofillAgent::*agent_fun)(AgentArgs...);
+  void operator()(autofill::AutofillDriver& target, AgentArgs... agent_args) const {
+    if (!target.IsActive()) {
+      LOG(WARNING) << "Skipped Autofill message for inactive frame";
+      return;
+    }
+    mojom::AutofillAgent& agent =
+        *static_cast<ContentAutofillDriver&>(target).GetAutofillAgent();
+    (agent.*agent_fun)(std::forward<AgentArgs>(agent_args)...);
+  }
+};
+
+template <typename... ManagerArgs>
+struct ManagerCaller {
+  void (AutofillManager::*manager_fun)(ManagerArgs...);
+  void operator()(autofill::AutofillDriver& target, ManagerArgs... manager_args) const {
+    AutofillManager& manager = target.GetAutofillManager();
+    (manager.*manager_fun)(WithNewVersion(std::forward<ManagerArgs>(manager_args))...);
+  }
+};
+
+// Routes an event from the browser to one or multiple AutofillAgents.
+""")
+        replace_in_file(cad, re.compile(
+            r'\[&agent_fun\]\(autofill::AutofillDriver& target, AgentArgs\.\.\. args\) \{.+?\},(\s*std::forward<ActualArgs>\(args\)\.\.\.\);)',
+            re.DOTALL), r'AgentCaller<AgentArgs...>{agent_fun},\1')
+        replace_in_file(cad, re.compile(
+            r'\[&manager_fun\]\(autofill::AutofillDriver& target, ManagerArgs\.\.\. args\) \{.+?\},(\s*source, Lift\()',
+            re.DOTALL), r'ManagerCaller<ManagerArgs...>{manager_fun},\1')
     qt_build(conf, for_webengine=True)
 
 
