@@ -17,10 +17,11 @@ from .utils import run_shell, timeit
 
 CODESIGN_CREDS = os.path.expanduser('~/code-signing/cert-cred')
 CODESIGN_CERT = os.path.expanduser('~/code-signing/maccert.p12')
-# The apple id file contains the apple id and an app specific password which
-# can be generated from appleid.apple.com
-# Note that apple accounts require two-factor authentication which is currently
-# setup on ox and via SMS on my phone
+# The apple id file contains apple-id:key-id:issuer-id where key-id and
+# issuer-id are for an App Store Connect API key, generated at
+# https://appstoreconnect.apple.com/access/integrations/api (Team Keys,
+# Developer access). The key itself must be in AuthKey_<key-id>.p8 in the same
+# directory as this file. Keys do not expire unless revoked.
 APPLE_ID = os.path.expanduser('~/code-signing/apple-notarization-creds')
 path_to_entitlements = os.path.expanduser('~/entitlements.plist')
 
@@ -118,13 +119,53 @@ def stapler_cmd():
     return ['xcrun', 'stapler']
 
 
+RCODESIGN = '/Users/Shared/rcodesign'
+RCODESIGN_VERSION = '0.29.0'
+RCODESIGN_SHA256 = 'd98372d5524226ccf9dc0eda03d4e4f5826182dabb2fc3f2bd303ed9113a748d'
+
+
+def ensure_rcodesign():
+    # rcodesign is a Rust re-implementation of Apple's code signing and
+    # notarization tools: https://github.com/indygreg/apple-platform-rs
+    # We use it instead of notarytool because it has its own HTTP/TLS stack,
+    # notarytool uses the system NSURLSession which can hang on older macOS
+    # versions when talking to Apple's notary servers.
+    if os.access(RCODESIGN, os.X_OK):
+        return RCODESIGN
+    import hashlib
+    import tarfile
+    base = f'apple-codesign-{RCODESIGN_VERSION}-macos-universal'
+    url = f'https://github.com/indygreg/apple-platform-rs/releases/download/apple-codesign/{RCODESIGN_VERSION}/{base}.tar.gz'
+    print('Downloading rcodesign from', url)
+    with tempfile.TemporaryDirectory() as tdir:
+        tarball = os.path.join(tdir, 'rcodesign.tar.gz')
+        subprocess.check_call(['curl', '--fail', '--location', '--output', tarball, url])
+        with open(tarball, 'rb') as f:
+            h = hashlib.sha256(f.read()).hexdigest()
+        if h != RCODESIGN_SHA256:
+            raise SystemExit(f'rcodesign download has incorrect SHA256: {h} != {RCODESIGN_SHA256}')
+        with tarfile.open(tarball) as tf:
+            src = tf.extractfile(f'{base}/rcodesign')
+            data = src.read()
+    tmp = RCODESIGN + '.tmp'
+    with open(tmp, 'wb') as f:
+        f.write(data)
+    os.chmod(tmp, 0o755)
+    os.replace(tmp, RCODESIGN)
+    return RCODESIGN
+
+
 def notarize_app(app_path, name='program'):
     # See
     # https://developer.apple.com/documentation/xcode/notarizing_your_app_before_distribution/customizing_the_notarization_workflow?language=objc
     # and
     # https://developer.apple.com/documentation/xcode/notarizing_your_app_before_distribution/resolving_common_notarization_issues?language=objc
     with open(APPLE_ID) as f:
-        un, team_id, pw = f.read().strip().split(':')
+        _apple_id, key_id, issuer_id = f.read().strip().split(':')
+    key_path = os.path.join(os.path.dirname(APPLE_ID), f'AuthKey_{key_id}.p8')
+    if not os.path.exists(key_path):
+        raise SystemExit(f'The App Store Connect API key {key_path} does not exist')
+    rcodesign = ensure_rcodesign()
 
     zip_path = os.path.join(os.path.dirname(app_path), f'{name}.zip')
     print('Creating zip file for notarization')
@@ -134,38 +175,32 @@ def notarize_app(app_path, name='program'):
     print('ZIP file of {} MB created in {} minutes and {} seconds'.format(
         os.path.getsize(zip_path) // 1024**2, *times))
 
-    # notarytool is a statically compiled exe that supposedly works on
-    # macOS 10.15.7 and up. You can copy it from the XCode command line tools
-    # installation on any MacBook. Available for convenience at:
-    # https://download.calibre-ebook.com/notarytool
-    notarytool = ['/Users/Shared/notarytool']
-    if not os.path.exists(notarytool[0]):
-        subprocess.check_call(['curl', '--output', notarytool[0], 'https://download.calibre-ebook.com/notarytool'])
-        subprocess.check_call(['chmod', '+x', notarytool[0]])
-    # notarytool = ['xcrun', 'notarytool']
-    cmd = notarytool + ['submit', '--apple-id', un, '--team-id', team_id, '--password', pw, '--wait', zip_path]
-
     print('Submitting for notarization')
-    # print(cmd)
     try:
-        with timeit() as times:
+        with tempfile.TemporaryDirectory() as tdir, timeit() as times:
+            api_key_file = os.path.join(tdir, 'api-key.json')
+            run(rcodesign, 'encode-app-store-connect-api-key', '--output-path', api_key_file, issuer_id, key_id, key_path)
             timeout = 1 * 60 * 60
+            cmd = [rcodesign, 'notary-submit', '--api-key-file', api_key_file, '--wait', '--max-wait-seconds', str(timeout), zip_path]
             try:
-                cp = subprocess.run(cmd, timeout=timeout)
+                cp = subprocess.run(cmd, timeout=timeout + 600)
             except subprocess.TimeoutExpired as e:
-                raise TimeoutError(f'Notarization did not complete in {timeout} seconds, probably, Apple\'s servers are having a meltdown. You can check the status of pending notarization requests by running xcrun notarytool history ' + ' '.join(('--apple-id', un, '--team-id', team_id, '--password', pw))) from e
+                raise TimeoutError(
+                    f'Notarization did not complete in {timeout} seconds, probably, Apple\'s servers are having a meltdown. You can check the status'
+                    f' of the submission with: {rcodesign} notary-log --api-key-file <encoded key JSON> <submission id printed above>') from e
+            if cp.returncode != 0:
+                print('Notarization failed for ZIP file:', zip_path)
+                run_shell()
+                raise SystemExit('Notarization failed!')
         print('Notarization done in {} minutes and {} seconds'.format(*times))
-        if cp.returncode != 0:
-            print('Notarization failed for ZIP file:', zip_path)
-            run_shell()
-            raise SystemExit('Notarization failed!')
     finally:
         os.remove(zip_path)
 
     with timeit() as times:
         print('Stapling notarization ticket')
-        stapler = stapler_cmd()
-        run(*stapler, 'staple', '-v', app_path)
-        run(*stapler, 'validate', '-v', app_path)
+        # Use rcodesign to fetch and staple the ticket as Apple's stapler
+        # also uses NSURLSession. Validation with stapler is offline.
+        run(rcodesign, 'staple', app_path)
+        run(*stapler_cmd(), 'validate', '-v', app_path)
         run('spctl', '--verbose=4', '--assess', '--type', 'execute', app_path)
     print('Stapling took {} minutes and {} seconds'.format(*times))
