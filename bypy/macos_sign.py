@@ -33,6 +33,31 @@ def run(*args):
         raise SystemExit('Failed: {}'.format(args))
 
 
+APPLE_INTERMEDIATE_CERTIFICATES = (
+    'https://www.apple.com/certificateauthority/DeveloperIDG2CA.cer',
+    'https://www.apple.com/certificateauthority/DeveloperIDCA.cer',
+)
+
+
+def find_signing_identity(keychain):
+    raw = subprocess.check_output(
+        ['security', 'find-identity', '-v', '-p', 'codesigning', keychain]).decode('utf-8')
+    m = re.search(r'"([^"]+)"', raw)
+    return m.group(1) if m else ''
+
+
+def import_apple_intermediate_certificates(keychain):
+    from urllib.request import urlopen
+    for url in APPLE_INTERMEDIATE_CERTIFICATES:
+        print('Importing intermediate certificate from:', url, file=sys.stderr)
+        with urlopen(url, timeout=60) as res:
+            data = res.read()
+        with tempfile.NamedTemporaryFile(suffix='.cer') as f:
+            f.write(data)
+            f.flush()
+            run('security', 'import', f.name, '-k', keychain)
+
+
 @contextmanager
 def make_certificate_useable():
     KEYCHAIN = tempfile.NamedTemporaryFile(suffix='.keychain',
@@ -46,9 +71,8 @@ def make_certificate_useable():
     # Append temp keychain to the user domain
     raw = subprocess.check_output(
         'security list-keychains -d user'.split()).decode('utf-8')
-    existing_keychain = raw.replace('"', '').strip()
-    run('security list-keychains -d user -s "{}" "{}"'.format(
-        KEYCHAIN, existing_keychain))
+    existing_keychains = re.findall(r'"([^"]+)"', raw)
+    run('security', 'list-keychains', '-d', 'user', '-s', KEYCHAIN, *existing_keychains)
     try:
         # Remove relock timeout
         run('security set-keychain-settings "{}"'.format(KEYCHAIN))
@@ -62,10 +86,19 @@ def make_certificate_useable():
         # Use -A instead of -T /usr/bin/codesign to allow all apps to use it
         run('security import {} -k "{}" -P "{}" -T "/usr/bin/codesign"'.format(
             CODESIGN_CERT, KEYCHAIN, cert_pass))
-        raw = subprocess.check_output(
-            ['security', 'find-identity', '-v', '-p', 'codesigning',
-             KEYCHAIN]).decode('utf-8')
-        cert_id = re.search(r'"([^"]+)"', raw).group(1)
+        cert_id = find_signing_identity(KEYCHAIN)
+        if not cert_id:
+            # The identity is not valid, most likely because the intermediate
+            # Developer ID CA certificate that issued our certificate is not
+            # present on this machine, so import it and try again.
+            import_apple_intermediate_certificates(KEYCHAIN)
+            cert_id = find_signing_identity(KEYCHAIN)
+        if not cert_id:
+            raw = subprocess.check_output(
+                ['security', 'find-identity', '-p', 'codesigning', KEYCHAIN]).decode('utf-8')
+            raise SystemExit(
+                f'No valid code signing identity found in {CODESIGN_CERT}, the'
+                f' certificate may have expired or been revoked. Output of security find-identity:\n{raw}')
         # Enable codesigning from a non user interactive shell
         run('security set-key-partition-list -S apple-tool:,apple: -s '
             f'-k "{KEYCHAIN_PASSWORD}" -D "{cert_id}" -t private "{KEYCHAIN}"')
