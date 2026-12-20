@@ -22,8 +22,8 @@ def get_conf():
     return ans
 
 
-def singleinstance():
-    name = f'bypy-windows-singleinstance-{os.getcwd()}'
+def singleinstance(arch: str) -> bool:
+    name = f'bypy-windows-{arch}-singleinstance-{os.getcwd()}'
     return single_instance(name)
 
 
@@ -83,9 +83,9 @@ def main(args):
     if args.action == 'reconnect':
         return rsync.reconnect(sources_dir, pkg_dir, output_dir, cmd, ba, args, prefix=prefix, name=f'sw{args.arch}')
 
-    if not singleinstance():
+    if not singleinstance(args.arch):
         raise SystemExit(
-            'Another instance of the windows container is running')
+            f'Another instance of the windows {args.arch} build is running')
 
     def do_sign_installers() -> None:
         if sign_installers:
