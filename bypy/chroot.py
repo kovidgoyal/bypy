@@ -103,13 +103,22 @@ def install_modern_go(image_name, image_arch, go_version='1.25.3'):
     yield 'end_custom_apt'
 
 
-def install_modern_cmake(image_name):
+def install_modern_cmake(image_arch, cmake_version='3.30.2'):
+    base_url = f'https://github.com/Kitware/CMake/releases/download/v{cmake_version}'
+    # Kitware publishes Linux binaries only for some architectures
+    binary_arch = {'amd64': 'x86_64', 'arm64': 'aarch64'}.get(image_arch)
     yield 'start_custom_apt'
-    build_deps = 'libssl-dev'
-    yield 'apt-get install -y ' + build_deps
-    yield ['sh', '-c', 'curl -fsSL https://github.com/Kitware/CMake/releases/download/v3.30.2/cmake-3.30.2.tar.gz | tar xz']
-    yield ['sh', '-c', 'cd cmake-* && ./bootstrap --parallel=4 --prefix=/usr && make -s -j4 && make install && rm -rf `pwd`']
-    yield 'apt-get remove -y ' + build_deps
+    if binary_arch:
+        url = f'{base_url}/cmake-{cmake_version}-linux-{binary_arch}.tar.gz'
+        yield ['sh', '-c', f'curl -fsSL {url} | tar xz -C /usr --strip-components=1 --no-overwrite-dir'
+               " --anchored --no-wildcards-match-slash --exclude='*/doc' --exclude='*/man'"]
+    else:
+        build_deps = 'libssl-dev'
+        yield 'apt-get install -y ' + build_deps
+        yield ['sh', '-c', f'curl -fsSL {base_url}/cmake-{cmake_version}.tar.gz | tar xz']
+        yield ['sh', '-c', 'cd cmake-* && ./bootstrap --parallel=4 --prefix=/usr && make -s -j4 && make install && rm -rf `pwd`']
+        yield 'apt-get remove -y ' + build_deps
+    yield 'cmake --version'
     yield 'end_custom_apt'
 
 
@@ -209,7 +218,7 @@ class Chroot:
         if self.go_version:
             for cmd in install_modern_go(self.image_name, self.image_arch, self.go_version):
                 yield p(cmd)
-        for cmd in install_modern_cmake(self.image_name):
+        for cmd in install_modern_cmake(self.image_arch):
             yield p(cmd)
         for cmd in install_modern_python(self.image_name, self.is_chroot_based):
             yield p(cmd)
