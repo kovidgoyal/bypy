@@ -222,10 +222,11 @@ class Chroot:
             yield p(cmd)
         for cmd in install_modern_python(self.image_name, self.is_chroot_based):
             yield p(cmd)
+        # tomli is needed by bypy itself on Python < 3.11.
         # html5lib needed for qt-webengine. PIP_BREAK_SYSTEM_PACKAGES is needed
         # on newer distros where the system python is marked as externally
         # managed (PEP 668), it is ignored by older versions of pip.
-        yield ['sh', '-c', 'PIP_BREAK_SYSTEM_PACKAGES=1 python3 -m pip install ninja packaging meson certifi html5lib']
+        yield ['sh', '-c', 'PIP_BREAK_SYSTEM_PACKAGES=1 python3 -m pip install ninja packaging meson certifi html5lib tomli']
 
         deps = self.conf['deps']
         if isinstance(deps, (list, tuple)):

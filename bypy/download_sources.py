@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 import time
-import tomllib
 from base64 import standard_b64decode
 from contextlib import suppress
 from dataclasses import dataclass, field
@@ -19,6 +18,11 @@ from itertools import count
 from typing import Any, NamedTuple
 from urllib.error import HTTPError
 from urllib.request import urlopen, urlretrieve
+
+try:
+    import tomllib
+except ImportError:  # Python < 3.11, for example, in the Ubuntu Jammy build VM
+    import tomli as tomllib
 
 from .constants import OS_NAME, SOURCES, SRC, iswindows
 
