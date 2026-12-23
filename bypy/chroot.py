@@ -255,6 +255,7 @@ class Chroot:
         file('/usr/local/bin/fix-mounting', '''\
 #!/bin/sh
 mount -a
+swapon -a
 mount -o remount,rw --target /
 mount -o remount,rw --target /sw
 date >> /root/fix-mounting-ran-at
@@ -272,6 +273,11 @@ date >> /root/fix-mounting-ran-at
                     'filesystem': 'ext4',
                     'device': '/dev/vdb',
                 },
+                {
+                    'label': 'swapdisk',
+                    'filesystem': 'swap',
+                    'device': '/dev/vdd',
+                },
             ],
             'growpart': {
                 'mode': 'growpart',
@@ -284,6 +290,7 @@ date >> /root/fix-mounting-ran-at
             'groups': ['crusers'],
             'mounts': [
                 ["LABEL=datadisk", "/sw"],
+                ["LABEL=swapdisk", "none", "swap", "sw", "0", "0"],
             ],
             'apt': {
                 'preserve_sources_list': True,

@@ -94,6 +94,9 @@ def build_vm(chroot: Chroot):
         # call('mkfs.ext4 -L datadisk -F SystemDisk.img')
         call('qemu-img convert -f raw -O qcow2 SystemDisk.img SystemDisk.qcow2')
         os.remove('SystemDisk.img')
+        # Swap so that memory hungry builds such as Qt WebEngine dont get OOM
+        # killed. Formatted as swap via cloud-init.
+        call('qemu-img create -f qcow2 SwapDisk.qcow2 16G')
         if is_arm:
             add_efi_firmware()
         shutil.copy2(cloud_image, '.')
@@ -102,6 +105,7 @@ def build_vm(chroot: Chroot):
         add_disk(converted, 'os_disk')
         add_disk('SystemDisk.qcow2', 'datadisk')
         add_disk('cloud-init.qcow2', 'cloud_init')
+        add_disk('SwapDisk.qcow2', 'swapdisk')
 
         machine_spec += firmware
         machine_spec += disks
